@@ -10,8 +10,19 @@ public enum SqlPredicateKind
 {
     NullSafeEquals,
     JsonPathExists,
-    WithinLastHours,
+    WithinLastUnit,
     LikeIgnoreCase
+}
+
+/// <summary>Units supported by a rolling SQL template window.</summary>
+public enum SqlTimeUnit
+{
+    Seconds,
+    Minutes,
+    Hours,
+    Days,
+    Months,
+    Years
 }
 
 /// <summary>A predicate to supply to a SQL template's predicate formatter.</summary>
@@ -23,17 +34,19 @@ public sealed class SqlPredicate
     public SqlPredicateKind Kind { get; }
     public SqlColumn Column { get; }
     public object? Value { get; }
-    public int Hours { get; }
+    public int Amount { get; }
+    public SqlTimeUnit Unit { get; }
+    public DateTimeOffset Start { get; }
     public DateTimeOffset AsOf { get; }
 
     private SqlPredicate(SqlPredicateKind kind, SqlColumn column, object? value = null,
-        int hours = 0, DateTimeOffset asOf = default)
+        int amount = 0, SqlTimeUnit unit = default, DateTimeOffset start = default, DateTimeOffset asOf = default)
     {
         ArgumentNullException.ThrowIfNull(column);
         ArgumentException.ThrowIfNullOrWhiteSpace(column.Name);
         if (column.Qualifier is not null)
             ArgumentException.ThrowIfNullOrWhiteSpace(column.Qualifier);
-        (Kind, Column, Value, Hours, AsOf) = (kind, column, value, hours, asOf);
+        (Kind, Column, Value, Amount, Unit, Start, AsOf) = (kind, column, value, amount, unit, start, asOf);
     }
 
     /// <summary>Compares a column with a bound value, typed parameter, or another SqlColumn.</summary>
@@ -49,14 +62,38 @@ public sealed class SqlPredicate
         return new(SqlPredicateKind.JsonPathExists, column, path);
     }
 
-    /// <summary>Matches the inclusive start and exclusive end of a UTC elapsed-hours window.</summary>
-    public static SqlPredicate WithinLastHours(SqlColumn column, int hours, DateTimeOffset asOf)
+    /// <summary>Matches the inclusive start and exclusive end of a UTC rolling window.</summary>
+    /// <remarks>Days are 24 hours. Months and years use the UTC calendar, clamping to the last valid day.</remarks>
+    public static SqlPredicate WithinLastUnit(SqlColumn column, int n, SqlTimeUnit unit, DateTimeOffset asOf)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(hours);
+        ArgumentOutOfRangeException.ThrowIfNegative(n);
+        if (!Enum.IsDefined(unit))
+            throw new ArgumentOutOfRangeException(nameof(unit));
+
         var utc = asOf.ToUniversalTime();
-        if (hours > utc.Ticks / TimeSpan.TicksPerHour)
-            throw new ArgumentOutOfRangeException(nameof(hours), "The start of the window precedes the minimum timestamp.");
-        return new(SqlPredicateKind.WithinLastHours, column, hours: hours, asOf: utc);
+        DateTimeOffset start;
+        try
+        {
+            start = unit switch
+            {
+                SqlTimeUnit.Seconds => utc.AddTicks(-n * TimeSpan.TicksPerSecond),
+                SqlTimeUnit.Minutes => utc.AddTicks(-n * TimeSpan.TicksPerMinute),
+                SqlTimeUnit.Hours => utc.AddTicks(checked(-n * TimeSpan.TicksPerHour)),
+                SqlTimeUnit.Days => utc.AddDays(-n),
+                SqlTimeUnit.Months => utc.AddMonths(-n),
+                SqlTimeUnit.Years => utc.AddYears(-n),
+                _ => throw new ArgumentOutOfRangeException(nameof(unit))
+            };
+        }
+        catch (OverflowException)
+        {
+            throw new ArgumentOutOfRangeException(nameof(n), n, "The start of the window precedes the minimum timestamp.");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new ArgumentOutOfRangeException(nameof(n), n, "The start of the window precedes the minimum timestamp.");
+        }
+        return new(SqlPredicateKind.WithinLastUnit, column, amount: n, unit: unit, start: start, asOf: utc);
     }
 
     /// <summary>Matches a SQL pattern with % and _ wildcards and ! as the escape character.</summary>

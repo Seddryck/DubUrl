@@ -101,8 +101,12 @@ var rows = database.ReadMultiple(template, new Dictionary<string, object?>
 ```
 
 The second operand of `NullSafeEquals` can also be a `SqlColumn`. Use
-`WithinLastHours(column, hours, asOf)` for a UTC elapsed-time window with an
-inclusive start and exclusive end. Use `LikeIgnoreCase(column, pattern)` with
+`WithinLastUnit(column, n, unit, asOf)` for a rolling window with an inclusive
+start and exclusive end. Supply a nonnegative count and a `SqlTimeUnit` of
+`Seconds`, `Minutes`, `Hours`, `Days`, `Months`, or `Years`. The anchor is
+converted to UTC. Days are 24 hours. Months and years follow the UTC calendar
+and clamp to the last valid day of the target month. For example, a month back
+from March 31, 2024 starts February 29. Use `LikeIgnoreCase(column, pattern)` with
 `%` and `_` wildcards and `!` to escape those characters or itself. Locale,
 collation, timestamp types, and JSON support depend on the provider. JSON paths
 accept the root, simple property names, and nonnegative zero-based indexes.

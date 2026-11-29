@@ -36,6 +36,30 @@ public class PredicateTemplateTest
         Assert.That(command.Parameters[2].Value, Is.EqualTo(42));
     }
 
+    [TestCase(SqlTimeUnit.Seconds, 2, "2024-03-31T09:59:58Z")]
+    [TestCase(SqlTimeUnit.Minutes, 2, "2024-03-31T09:58:00Z")]
+    [TestCase(SqlTimeUnit.Hours, 2, "2024-03-31T08:00:00Z")]
+    [TestCase(SqlTimeUnit.Days, 2, "2024-03-29T10:00:00Z")]
+    [TestCase(SqlTimeUnit.Months, 1, "2024-02-29T10:00:00Z")]
+    [TestCase(SqlTimeUnit.Years, 1, "2023-03-31T10:00:00Z")]
+    [TestCase(SqlTimeUnit.Years, 0, "2024-03-31T10:00:00Z")]
+    public void WithinLastUnitNormalizesToUtcAndComputesTheInclusiveStart(SqlTimeUnit unit, int amount, string expected)
+    {
+        var anchor = new DateTimeOffset(2024, 3, 31, 12, 0, 0, TimeSpan.FromHours(2));
+        var predicate = SqlPredicate.WithinLastUnit(new SqlColumn("ts"), amount, unit, anchor);
+
+        Assert.That(predicate.AsOf.Offset, Is.EqualTo(TimeSpan.Zero));
+        Assert.That(predicate.Start, Is.EqualTo(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Test]
+    public void WithinLastUnitClampsLeapDayWhenSubtractingYears()
+    {
+        var leapDay = new DateTimeOffset(2024, 2, 29, 9, 0, 0, TimeSpan.Zero);
+        var predicate = SqlPredicate.WithinLastUnit(new SqlColumn("ts"), 1, SqlTimeUnit.Years, leapDay);
+        Assert.That(predicate.Start, Is.EqualTo(new DateTimeOffset(2023, 2, 28, 9, 0, 0, TimeSpan.Zero)));
+    }
+
     [Test]
     public void UnsupportedAndInvalidPredicatesFailBeforeExecutingSql()
     {
@@ -52,6 +76,9 @@ public class PredicateTemplateTest
         Assert.Throws<ArgumentException>(() => template.RenderCommand(values));
         Assert.Throws<ArgumentException>(() => SqlPredicate.JsonPathExists(column, "$.*"));
         Assert.Throws<ArgumentException>(() => SqlPredicate.LikeIgnoreCase(column, "x!z"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SqlPredicate.WithinLastHours(column, -1, DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SqlPredicate.WithinLastUnit(column, -1, SqlTimeUnit.Hours, DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SqlPredicate.WithinLastUnit(column, 1, (SqlTimeUnit)99, DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SqlPredicate.WithinLastUnit(column, 1, SqlTimeUnit.Months, DateTimeOffset.MinValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SqlPredicate.WithinLastUnit(column, int.MaxValue, SqlTimeUnit.Hours, DateTimeOffset.MaxValue));
     }
 }
