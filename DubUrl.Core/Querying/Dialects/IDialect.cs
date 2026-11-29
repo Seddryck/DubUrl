@@ -2,6 +2,7 @@
 using DubUrl.Querying.Dialects.Functions;
 using DubUrl.Querying.Dialects.Renderers;
 using DubUrl.Querying.TypeMapping;
+using DubUrl.Querying.Templating;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,6 +21,9 @@ public interface IDialect
     IDbTypeMapper DbTypeMapper { get; }
     ISqlFunctionMapper SqlFunctionMapper { get; }
     DialectCapabilities Capabilities { get; }
+
+    /// <summary>Renders a SQL template predicate with the connector's parameter binding.</summary>
+    string RenderPredicate(SqlPredicateContext context) => throw context.Unsupported();
 
     /// <summary>Renders queries that operate on a table or view.</summary>
     TableSqlRenderer TableSqlRenderer => TableSqlRenderer.Default;

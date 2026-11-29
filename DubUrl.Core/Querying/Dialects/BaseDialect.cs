@@ -3,6 +3,7 @@ using DubUrl.Querying.Dialects.Casters;
 using DubUrl.Querying.Dialects.Functions;
 using DubUrl.Querying.Dialects.Renderers;
 using DubUrl.Querying.TypeMapping;
+using DubUrl.Querying.Templating;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,6 +20,8 @@ public abstract class BaseDialect : IDialect
     public ISqlFunctionMapper SqlFunctionMapper { get; }
     public virtual ISchemaSqlRenderer SchemaSqlRenderer => StandardSchemaSqlRenderer.Instance;
     public virtual TableSqlRenderer TableSqlRenderer => TableSqlRenderer.Default;
+
+    public virtual string RenderPredicate(SqlPredicateContext context) => throw context.Unsupported();
 
     public virtual string RenderTableName(SchemaSqlObjectName table)
         => StandardSchemaSqlRenderer.RenderDefaultTableName(this, table);

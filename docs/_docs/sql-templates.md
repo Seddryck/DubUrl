@@ -76,6 +76,39 @@ created it. `Render` remains the string-only API for existing literal and identi
 templates; use `RenderCommand` when the template contains `parameter` expressions.
 Embedded `.sql.st` commands also render and bind automatically during execution.
 
+## Use dialect-aware predicates
+
+Use `format="predicate"` with a `SqlPredicate` value. The query uses the active
+dialect and the same connector binding as the `parameter` format.
+
+```csharp
+using System.Data;
+using DubUrl.Querying.Templating;
+
+var template = database.CreateTemplate("""
+    SELECT e.id
+    FROM events AS e
+    WHERE $externalId; format="predicate"$
+      AND $hasCustomer; format="predicate"$
+    """);
+
+var rows = database.ReadMultiple(template, new Dictionary<string, object?>
+{
+    ["externalId"] = SqlPredicate.NullSafeEquals(new SqlColumn("external_id", "e"),
+        new TemplateParameter(null, DbType.String)),
+    ["hasCustomer"] = SqlPredicate.JsonPathExists(new SqlColumn("payload", "e"), "$.customer.id")
+});
+```
+
+The second operand of `NullSafeEquals` can also be a `SqlColumn`. Use
+`WithinLastHours(column, hours, asOf)` for a UTC elapsed-time window with an
+inclusive start and exclusive end. Use `LikeIgnoreCase(column, pattern)` with
+`%` and `_` wildcards and `!` to escape those characters or itself. Locale,
+collation, timestamp types, and JSON support depend on the provider. JSON paths
+accept the root, simple property names, and nonnegative zero-based indexes.
+A provider without the required predicate support reports the helper and
+dialect when the query is rendered.
+
 ## Parameter types and null values
 
 Ordinary values use the existing DubUrl CLR-to-parameter type mapping. A plain

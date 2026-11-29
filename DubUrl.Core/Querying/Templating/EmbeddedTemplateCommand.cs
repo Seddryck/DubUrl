@@ -70,10 +70,10 @@ public class EmbeddedTemplateCommand : EmbeddedResourceCommand
                 ReadResource(dialect, connectivity)
                 , ReadSubTemplates(dialect, connectivity)
                 , ReadDictionaries(dialect, connectivity)
-                , dialect.Renderer
+                , dialect
             ).Render(Parameters);
 
     public RenderedTemplateCommand RenderCommand(IDialect dialect, IConnectivity connectivity, IParametrizer parametrizer)
-        => InlineTemplateCommand.RenderBound(ReadResource(dialect, connectivity), Parameters, dialect.Renderer,
+        => InlineTemplateCommand.RenderBound(ReadResource(dialect, connectivity), Parameters, dialect,
             parametrizer, ReadSubTemplates(dialect, connectivity), ReadDictionaries(dialect, connectivity));
 }

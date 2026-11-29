@@ -31,7 +31,7 @@ public class InlineTemplateCommandFactory
     {
         if (string.IsNullOrWhiteSpace(template))
             throw new ArgumentException("Template cannot be null or whitespace", nameof(template));
-        var renderer = _engine.Prepare(template, renderer: _dialect.Renderer);
+        var renderer = _engine.Prepare(template, dialect: _dialect);
         return new InlineTemplateCommand(renderer, template, _dialect, _parametrizer);
     }
 }

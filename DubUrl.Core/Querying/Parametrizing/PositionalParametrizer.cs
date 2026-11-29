@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using DubUrl.Querying.Templating;
 
 namespace DubUrl.Querying.Parametrizing;
 
@@ -25,8 +26,11 @@ public class PositionalParametrizer : IParametrizer
         
         param.Direction = ParameterDirection.Input;
         (param.Precision, param.Scale) = GetPrecision(parameter as IParameterPrecisionable);
-        param.Size = GetSize(parameter as IParameterSizable) ?? default;
-        param.DbType = (parameter as DubUrl.Querying.Templating.TemplateBinding)?.DbType ?? GetDbType(parameter.GetType())
+        // Some drivers treat zero as an explicit limit. Leave omitted template sizes driver-inferred.
+        var size = GetSize(parameter as IParameterSizable);
+        if (size.HasValue || parameter is not TemplateBinding)
+            param.Size = size.GetValueOrDefault();
+        param.DbType = (parameter as TemplateBinding)?.DbType ?? GetDbType(parameter.GetType())
             ?? throw new ArgumentException($"Parameter '{parameter.Name}' is of type '{parameter.GetType().Name}' but this type is not associated with an attribute of type '{nameof(TypeMappingAttribute)}'"); ;
 
         param.Value = GetValue(parameter.Value);
@@ -37,7 +41,7 @@ public class PositionalParametrizer : IParametrizer
         => (precisionable?.Precision ?? default, precisionable?.Scale ?? default);
 
     protected virtual int? GetSize(IParameterSizable? sizable)
-        => sizable?.Size;
+        => sizable is TemplateBinding template ? template.SpecifiedSize : sizable?.Size;
 
     protected virtual DbType? GetDbType(Type paramType)
         => paramType.GetCustomAttribute<TypeMappingAttribute>()?.DbType;

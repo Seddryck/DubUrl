@@ -11,6 +11,7 @@ using DubUrl.Querying.Parametrizing;
 using DubUrl.Querying.Reading;
 using DubUrl.Querying.Templating;
 using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Moq;
 using Npgsql;
 using NUnit.Framework;
@@ -83,6 +84,22 @@ public class BoundTemplateTest
             Assert.That(command.Parameters[2].Scale, Is.EqualTo(3));
             Assert.That(command.Parameters[3].Value, Is.EqualTo(DBNull.Value));
         });
+    }
+
+    [Test]
+    public void Bind_UnspecifiedSize_LeavesDriverInferenceEnabled()
+    {
+        var template = Create("$value; format=\"parameter\"$,$explicit; format=\"parameter\"$", new NamedParametrizer());
+        var command = template.RenderCommand(new Dictionary<string, object?>
+        {
+            ["value"] = "abc", ["explicit"] = new TemplateParameter("abc", DbType.String, Size: 0)
+        });
+        using var sqlite = new SqliteCommand();
+
+        command.Bind(sqlite);
+
+        Assert.That(sqlite.Parameters[0].Size, Is.EqualTo(3));
+        Assert.That(sqlite.Parameters[1].Size, Is.Zero);
     }
 
     [Test]
