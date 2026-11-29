@@ -35,14 +35,14 @@ public class InlineTemplateCommand
         => RenderCommand(parameters, _parametrizer ?? throw new InvalidOperationException("Supply a connector parametrizer to render bound parameters."));
 
     public RenderedTemplateCommand RenderCommand(IDictionary<string, object?> parameters, IParametrizer parametrizer)
-        => RenderBound(Template, parameters, _dialect?.Renderer, parametrizer);
+        => RenderBound(Template, parameters, _dialect, parametrizer);
 
     internal static RenderedTemplateCommand RenderBound(string source, IDictionary<string, object?> parameters,
-        Dialects.Renderers.IRenderer? renderer, IParametrizer parametrizer,
+        IDialect? dialect, IParametrizer parametrizer,
         IDictionary<string, string>? subTemplates = null, IDictionary<string, IDictionary<string, object?>>? dictionaries = null)
     {
         var bindings = new List<TemplateBinding>();
-        var prepared = new DidotEngine(".st").Prepare(source, subTemplates, dictionaries, renderer, input =>
+        var prepared = new DidotEngine(".st").Prepare(source, subTemplates, dictionaries, dialect, input =>
         {
             var position = bindings.Count + 1;
             var name = "p" + position.ToString(System.Globalization.CultureInfo.InvariantCulture);

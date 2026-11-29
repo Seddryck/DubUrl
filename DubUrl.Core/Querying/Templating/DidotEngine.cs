@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using Didot.Core.TemplateEngines;
 using Didot.Core;
 using System.Reflection;
-using DubUrlRenderes = DubUrl.Querying.Dialects.Renderers;
 
 namespace DubUrl.Querying.Templating;
 
@@ -37,27 +36,42 @@ internal class DidotEngine
     public DidotRenderer Prepare(string source)
         => new (CreateEngine().Prepare(source));
 
-    public DidotRenderer Prepare(string source, IDictionary<string, string>? subTemplates = null, IDictionary<string, IDictionary<string, object?>>? @dictionaries = null, DubUrlRenderes.IRenderer? renderer = null, Func<object?, string>? parameter = null)
+    public DidotRenderer Prepare(string source, IDictionary<string, string>? subTemplates = null, IDictionary<string, IDictionary<string, object?>>? @dictionaries = null, IDialect? dialect = null, Func<object?, string>? parameter = null)
     {
         // Formatters and mappings belong to the prepared template.
         var engine = CreateEngine();
         // StringTemplate catches formatter exceptions. Preserve binding and identifier failures so
         // callers cannot accidentally execute partially rendered SQL.
         var failure = new AsyncLocal<Exception?>();
-        engine.AddFormatter("parameter", (object? input) =>
+        string CheckedBinding(Func<string> render)
         {
-            try
-            {
-                if (input is AbsentTemplateInput absent) absent.Throw();
-                return (parameter ?? throw new InvalidOperationException("Use RenderCommand to render bound parameters."))(input);
-            }
+            try { return render(); }
             catch (Exception exception)
             {
                 failure.Value ??= exception;
                 return string.Empty;
             }
-        });
-        if (renderer is not null)
+        }
+
+        Func<object?, string> bind = parameter ??
+            (_ => throw new InvalidOperationException("Use RenderCommand to render bound parameters."));
+        engine.AddFormatter("parameter", (object? input) => CheckedBinding(() =>
+        {
+            if (input is AbsentTemplateInput absent) absent.Throw();
+            return bind(input);
+        }));
+        engine.AddFormatter("predicate", (object? input) => CheckedBinding(() =>
+        {
+            if (input is AbsentTemplateInput absent) absent.Throw();
+            if (input is not SqlPredicate predicate)
+                throw new ArgumentException("The predicate format requires a SqlPredicate.");
+            if (dialect is null)
+                throw new InvalidOperationException("Rendering a predicate requires a SQL dialect.");
+            if (parameter is null)
+                throw new InvalidOperationException("Use RenderCommand to render SQL predicates.");
+            return $"({dialect.RenderPredicate(new SqlPredicateContext(dialect, predicate, bind))})";
+        }));
+        if (dialect?.Renderer is { } renderer)
         {
             string RenderChecked(object? input, string format)
             {

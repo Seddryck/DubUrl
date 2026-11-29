@@ -8,7 +8,7 @@ namespace DubUrl.Querying.Templating;
 internal sealed class TypedTemplateCommand(string source, IDictionary<string, object?> values) : ICommandProvider
 {
     internal RenderedTemplateCommand RenderCommand(IDialect dialect, IParametrizer parametrizer)
-        => InlineTemplateCommand.RenderBound(source, values, dialect.Renderer, parametrizer);
+        => InlineTemplateCommand.RenderBound(source, values, dialect, parametrizer);
 
     public string Read(IDialect dialect, IConnectivity connectivity)
         => new InlineTemplateCommandFactory(dialect).Create(source).Render(values);
