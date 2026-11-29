@@ -10,7 +10,7 @@ public enum SqlPredicateKind
 {
     NullSafeEquals,
     JsonPathExists,
-    WithinLastUnit,
+    WithinLast,
     LikeIgnoreCase
 }
 
@@ -64,7 +64,7 @@ public sealed class SqlPredicate
 
     /// <summary>Matches the inclusive start and exclusive end of a UTC rolling window.</summary>
     /// <remarks>Days are 24 hours. Months and years use the UTC calendar, clamping to the last valid day.</remarks>
-    public static SqlPredicate WithinLastUnit(SqlColumn column, int n, SqlTimeUnit unit, DateTimeOffset asOf)
+    public static SqlPredicate WithinLast(SqlColumn column, int n, SqlTimeUnit unit, DateTimeOffset asOf)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(n);
         if (!Enum.IsDefined(unit))
@@ -93,7 +93,7 @@ public sealed class SqlPredicate
         {
             throw new ArgumentOutOfRangeException(nameof(n), n, "The start of the window precedes the minimum timestamp.");
         }
-        return new(SqlPredicateKind.WithinLastUnit, column, amount: n, unit: unit, start: start, asOf: utc);
+        return new(SqlPredicateKind.WithinLast, column, amount: n, unit: unit, start: start, asOf: utc);
     }
 
     /// <summary>Matches a SQL pattern with % and _ wildcards and ! as the escape character.</summary>

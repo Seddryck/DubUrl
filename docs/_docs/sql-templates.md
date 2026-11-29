@@ -101,7 +101,7 @@ var rows = database.ReadMultiple(template, new Dictionary<string, object?>
 ```
 
 The second operand of `NullSafeEquals` can also be a `SqlColumn`. Use
-`WithinLastUnit(column, n, unit, asOf)` for a rolling window with an inclusive
+`WithinLast(column, n, unit, asOf)` for a rolling window with an inclusive
 start and exclusive end. Supply a nonnegative count and a `SqlTimeUnit` of
 `Seconds`, `Minutes`, `Hours`, `Days`, `Months`, or `Years`. The anchor is
 converted to UTC. Days are 24 hours. Months and years follow the UTC calendar
