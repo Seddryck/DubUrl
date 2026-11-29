@@ -17,6 +17,27 @@ namespace DubUrl.Core.Testing;
 
 public class ConnectionUrlTest
 {
+    [TestCase("mssql://localhost/db", "Microsoft.Data.SqlClient")]
+    [TestCase("postgresql://localhost/db", "Npgsql")]
+    [TestCase("mssql+odbc://localhost/db", "System.Data.Odbc")]
+    public void ProviderName_RegisteredRoute_ReturnsProviderInvariantName(string url, string expectedProviderName)
+    {
+        Assert.That(new ConnectionUrl(url).ProviderName, Is.EqualTo(expectedProviderName));
+    }
+
+    [Test]
+    public void ProviderName_CustomTlsRoute_OnlyLooksUpMappedProvider()
+    {
+        var mapper = new Mock<IMapper>(MockBehavior.Strict);
+        mapper.Setup(x => x.GetProviderName()).Returns("Custom.Provider");
+        var registry = new Mock<ISchemeRegistry>(MockBehavior.Strict);
+        registry.Setup(x => x.GetMapper(SchemeKey.Parse("custom"))).Returns(mapper.Object);
+
+        var connectionUrl = new ConnectionUrl("custom+tls://localhost/db", registry.Object);
+
+        Assert.That(connectionUrl.ProviderName, Is.EqualTo("Custom.Provider"));
+    }
+
     [Test]
     public void CreateBatch_SupportedConnection_OpensAndReturnsProviderBatch()
     {

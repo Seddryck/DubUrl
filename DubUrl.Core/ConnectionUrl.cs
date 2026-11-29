@@ -21,6 +21,10 @@ public class ConnectionUrl : BaseConnectionUrl
     private ConnectionAuthentication? authentication;
     private ConnectionAuthentication RequiredAuthentication => authentication ?? throw new ConnectionAuthenticationException(AuthenticationDiagnosticCodes.UnsupportedAuthentication);
     internal bool HasAuthentication => authentication is not null;
+
+    /// <summary>Gets the mapped ADO.NET provider invariant name without creating a connection.</summary>
+    public string ProviderName => Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetProviderName();
+
     public override IDialect Dialect => HasAuthentication ? Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetDialect() : base.Dialect;
     public override IConnectivity Connectivity => HasAuthentication ? Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetConnectivity() : base.Connectivity;
     public override IParametrizer Parametrizer => HasAuthentication ? Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetParametrizer() : base.Parametrizer;
