@@ -91,6 +91,7 @@ managed dependencies, and required native assets.
 
 The official catalog uses schema version 2 in `connector-catalog.json` shipped with each CLI distribution.
 New catalogs and their connector ZIPs are published on [DubUrl.Providers Releases](https://github.com/Seddryck/DubUrl.Providers/releases).
+With a supporting CLI release the same catalog can define [HTTPS ZIP and OCI sources](https://github.com/Seddryck/DubUrl/blob/main/connectors/DISTRIBUTION.md#select-an-https-mirror-or-oci-registry) for company mirrors.
 Its entries and each archive's local `provider-pack.json` use the same `ConnectorDefinition` model:
 identity, installation aliases and a `databases` collection containing each supported database name
 and its attribute-derived schemes,
