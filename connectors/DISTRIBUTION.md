@@ -96,6 +96,72 @@ Before rollout, block public endpoints and verify listing and installation using
 catalog and internal archive host. For fully isolated clients, use `--archive` instead. Catalog updates and
 internal hosting do not bypass compatibility, integrity or activation checks.
 
+## Select an HTTPS mirror or OCI registry
+
+A schema-2 distribution catalog can define named artifact sources alongside its connector entries.
+The catalog still pins each approved connector version and the SHA-256 of its ZIP. Use
+`defaultSource` to select the installer transport, or set an entry's `source` to select a different
+named source for that connector. This is separate from `ProviderPacks:Sources`, which controls how
+DubUrl locates and trusts catalog documents.
+
+This example selects the company registry by default.
+
+```json
+{
+  "defaultSource": "oci",
+  "sources": {
+    "releases": {
+      "type": "https-zip",
+      "baseUrl": "https://github.com/Seddryck/DubUrl.Providers/releases/download/",
+      "pathTemplate": "connectors-v{version}/duburl-connector-{id}-{version}.zip"
+    },
+    "oci": {
+      "type": "oci",
+      "baseRepository": "registry.company.example/duburl-connectors",
+      "referenceTemplate": "{id}@sha256:{ociManifestSha256}"
+    }
+  }
+}
+```
+
+Keep the full published connector entries in `entries`. The `{id}` template value comes from each
+entry's `provider` field. Templates can also use `{version}`, `{sha256}`, and
+`{ociManifestSha256}`. The publisher records the OCI manifest hash in each OCI-enabled entry.
+If your registry mirrors the original manifest bytes and repository names, edit only
+`baseRepository` to change registries. If SQL Server lives in a repository named `mssql`, add
+`"locations": { "oci": "mssql@sha256:<manifest SHA-256>" }` to the SQL Server entry, using the
+digest from the mirror. An explicit location takes precedence over the source template.
+
+Deploy the catalog to an administrator-managed path and configure
+`DUBURL_ProviderPacks__CatalogPath`. Employees still run
+`duburl connector install sqlserver-sqlclient`. DubUrl verifies the pinned OCI manifest, requires
+one DubUrl ZIP layer, and checks the approved ZIP hash before installation. A download failure
+is reported for the selected source. `--archive` remains available for offline installation.
+Clients using the legacy direct-URL catalog reader can use published entries that retain their
+`downloadUri`. For registry-only deployments, remove public `downloadUri` fields from the managed copy and deploy an OCI-capable CLI.
+
+For a private registry, configure credentials for the exact HTTPS registry authority separately
+from the catalog.
+
+```json
+{
+  "ProviderPacks": {
+    "Registries": [
+      {
+        "Host": "registry.company.example",
+        "UserName": "connector-reader",
+        "TokenEnvironmentVariable": "COMPANY_OCI_PULL_TOKEN"
+      }
+    ]
+  }
+}
+```
+
+Set the named variable through your managed secret store. When using a Bearer challenge with
+credentials, the token endpoint must be served on the same origin as the registry. If you
+distribute the catalog as a pinned or signed source, update the catalog pin or signature after
+editing it. Retain the ZIP digest for as long as the approved archive bytes stay the same.
+
 ## Create a catalog from a folder with the CLI
 
 Use `catalog create` to turn approved provider-pack ZIP archives into a new publication
