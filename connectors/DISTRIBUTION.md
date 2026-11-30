@@ -133,8 +133,18 @@ If your registry mirrors the original manifest bytes and repository names, edit 
 digest from the mirror. An explicit location takes precedence over the source template.
 
 Deploy the catalog to an administrator-managed path and configure
-`DUBURL_ProviderPacks__CatalogPath`. Employees still run
-`duburl connector install sqlserver-sqlclient`. DubUrl verifies the pinned OCI manifest, requires
+`DUBURL_ProviderPacks__CatalogPath`. Employees can use the catalog default or choose a source for a single install.
+
+```powershell
+duburl connector install sqlserver-sqlclient
+duburl connector install sqlserver-sqlclient --artifact-source releases
+duburl connector install sqlserver-sqlclient --artifact-source oci
+```
+
+With one source and no default, DubUrl selects that source. With multiple sources and no default,
+employees must specify `--artifact-source`. If a connector's approved ZIP is available only
+through HTTPS, selecting OCI reports which sources can serve it. Employees can retry with
+`--artifact-source releases`. DubUrl verifies the pinned OCI manifest, requires
 one DubUrl ZIP layer, and checks the approved ZIP hash before installation. A download failure
 is reported for the selected source. `--archive` remains available for offline installation.
 Clients using the legacy direct-URL catalog reader can use published entries that retain their
