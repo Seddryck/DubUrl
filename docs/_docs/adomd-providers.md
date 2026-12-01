@@ -83,3 +83,26 @@ var mdx = template.Render(new Dictionary<string, object?>
 });
 // [Date].[Calendar].[Month].[January 2005].Children
 ```
+
+### Look up cube members
+
+Use the same `AnalysisServicesMetadataCapability` with an open connection
+to the cube's catalog. Pass the server-provided level or parent unique name.
+
+```csharp
+var cubeUrl = new ConnectionUrl("ssasmdx://localhost/AdventureWorks", registry);
+if (cubeUrl.TryGetCapability<AnalysisServicesMetadataCapability>(out var cubeMetadata)
+    && cubeMetadata is not null)
+{
+    using var cubeConnection = cubeUrl.Open();
+    var years = cubeMetadata.GetLevelMembers(cubeConnection, "Adventure Works",
+        "[Date].[Calendar].[Calendar Year]");
+    var children = cubeMetadata.GetMemberChildren(cubeConnection, "Adventure Works",
+        years.Single(year => year.Caption == "CY 2008").UniqueName);
+}
+```
+
+Each call issues a scoped `MDSCHEMA_MEMBERS` request and returns the server's
+unique names and captions in rowset order. Rowset order can differ from MDX
+axis order, including for `.Children`. Analytical inventory loads cube
+structure through levels. Member rows are retrieved on explicit lookup.
