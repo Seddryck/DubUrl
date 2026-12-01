@@ -66,3 +66,20 @@ and `Tabular`, respectively. If the mode element is absent and the metadata repo
 an SSAS major version earlier than 11, it returns `Multidimensional`. Missing,
 malformed, or unrecognized metadata otherwise returns `Unknown`, so callers can
 choose their own fallback. ADOMD errors from the Discover request propagate to the caller.
+
+### Render qualified MDX identifiers
+
+Pass an `MdxQualifiedIdentifier` to an MDX template's `identity` format.
+Each raw segment gets its own brackets and closing brackets are escaped.
+A string passed to the same format is a single identifier, including any dots.
+
+```csharp
+using DubUrl.Adomd.Querying.Mdx;
+
+var template = database.CreateTemplate("""$parent; format="identity"$.Children""");
+var mdx = template.Render(new Dictionary<string, object?>
+{
+    ["parent"] = new MdxQualifiedIdentifier(["Date", "Calendar", "Month", "January 2005"])
+});
+// [Date].[Calendar].[Month].[January 2005].Children
+```

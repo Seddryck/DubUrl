@@ -27,7 +27,9 @@ internal class MdxRenderer : IRenderer
             return obj?.ToString() ?? "<empty>";
 
         if (format.Equals("identity", StringComparison.InvariantCultureIgnoreCase))
-            return Identity.Format(obj ?? throw new ArgumentNullException(nameof(obj)));
+            return obj is MdxQualifiedIdentifier qualified
+                ? string.Join(".", qualified.Segments.Select(Identity.Format))
+                : Identity.Format(obj ?? throw new ArgumentNullException(nameof(obj)));
 
         if (format.Equals("value", StringComparison.InvariantCultureIgnoreCase))
         {
@@ -39,6 +41,6 @@ internal class MdxRenderer : IRenderer
                 throw new ArgumentException($"No value formatter was found for the type '{obj.GetType().Name}'", nameof(format));
         }
         else
-            throw new ArgumentException($"The format '{format}' is not a supported format. Only 'identifty' and 'value' are supported.", nameof(format));
+            throw new ArgumentException($"The format '{format}' is not a supported format. Only 'identity' and 'value' are supported.", nameof(format));
     }
 }
