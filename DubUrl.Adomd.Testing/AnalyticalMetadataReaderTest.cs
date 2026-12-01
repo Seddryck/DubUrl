@@ -76,6 +76,7 @@ public class AnalyticalMetadataReaderTest
             ["Public", "[Date].[Calendar]", "[Date].[Calendar].[Year]", "Year", "3"]);
         rowsets.Add("MDSCHEMA_MEASURES", "CUBE_NAME MEASURE_UNIQUE_NAME MEASURE_NAME MEASURE_CAPTION DATA_TYPE NUMERIC_PRECISION NUMERIC_SCALE",
             ["Cube", "[Measures].[Revenue]", "Revenue", "Total revenue", "131", "19", "4"]);
+        rowsets.Add("MDSCHEMA_MEMBERS", "MEMBER_UNIQUE_NAME MEMBER_CAPTION", ["[Date].[Calendar].[2003]", "2003"]);
 
         var result = rowsets.Inspect(AnalysisServicesServerMode.Multidimensional);
         var cube = Find(result, AnalyticalObjectKind.Cube, "Cube");
@@ -99,6 +100,7 @@ public class AnalyticalMetadataReaderTest
             Assert.That(result.PerspectiveMembers, Does.Not.Contain(new AnalyticalPerspectiveMember(perspective.Id, measure.Id)));
             Assert.That(measure.DataType, Is.EqualTo(new AnalyticalDataType("131", DbType.Decimal, null, 19, 4)));
             Assert.That(rowsets.Requests.Count(request => request == "MDSCHEMA_LEVELS"), Is.EqualTo(2));
+            Assert.That(rowsets.Requests, Does.Not.Contain("MDSCHEMA_MEMBERS"));
             Assert.That(rowsets.Requests, Does.Not.Contain("TMSCHEMA_TABLES"));
         });
     }
