@@ -32,6 +32,42 @@ The corresponding asynchronous methods have an `Async` suffix. Pass a cancellati
 
 For nullable results and provider-specific CLR types, see [Read scalar values]({{ '/docs/read-scalars/' | relative_url }}).
 
+## Choose a result representation
+
+Use `Query` or `QueryAsync` when a consumer needs to discover which result formats an execution provides. The URL selects the provider. The optional `representation` argument selects the execution path before SQL runs. The default selects the native representation.
+
+| Provider and query preference | `DataReader` | `ArrowStream` |
+| --- | --- | --- |
+| ADO.NET (including DuckDB) or ODBC, default or `DataReader` | Native | Unsupported |
+| DuckDB ADBC, default or `ArrowStream` | Unsupported | Native |
+| DuckDB ADBC, explicit `DataReader` | Adapted, streaming Arrow batches as rows | Unsupported |
+
+`IQueryResult.GetSupport` reports capabilities for this execution before you claim it. `Columns` provides the current result set's column names and provider type names. For ADO.NET metadata such as nullability, use the claimed reader's `GetSchemaTable()` when the provider supports it. For the complete Arrow schema, use `GetArrowSchema()` from `DubUrl.Adbc`.
+
+To move from `ExecuteReaderAsync` to a query result while requesting rows on either DuckDB URL, use:
+
+```csharp
+using DubUrl;
+using DubUrl.Querying;
+
+await using var database = new DatabaseUrl(url);
+await using var result = await database.QueryAsync(
+    "SELECT id, name FROM Customer",
+    cancellationToken,
+    representation: QueryRepresentation.DataReader);
+using var reader = result.AsDataReader();
+while (reader.Read())
+{
+    // Process the row.
+}
+```
+
+Omit the preference when the consumer can branch on `GetSupport`. `Query` and `QueryAsync` also accept command providers and SQL templates with bound parameters. Implementations of `IDatabaseUrl` and `IAsyncDatabaseUrl` that rely on the default interface methods expose their existing readers. Existing `ExecuteReader`, scalar, row, and MicroOrm callers can keep using their current APIs. See [ADBC providers]({{ '/docs/adbc-providers/' | relative_url }}) for typed Arrow access.
+
+Each result executes one command and can be claimed once. Requesting an unsupported representation fails with `NotSupportedException`. A second claim throws `InvalidOperationException`, and a disposed result throws `ObjectDisposedException`. An unsupported preference fails before executing SQL. No path runs the query again or buffers all rows to convert them.
+
+Dispose the result even if you inspect it without claiming it. Closing a claimed reader or disposing a claimed Arrow stream releases the command and connection lease. Keep the database and any caller-owned connection source alive until that lease has been released. A retained connection goes back to its source for reuse. Dispose Arrow batches individually as you finish with them. Use scoped disposal for early exits and read failures. ADBC batch reads pass cancellation to the driver, and synchronous ADBC commands observe cancellation at execution boundaries.
+
 ## Command timeout exceptions
 
 `DatabaseUrl` throws `DubUrlCommandTimeoutException` when a provider reports a recognized command timeout. It derives from `TimeoutException` and exposes the original provider exception as `InnerException`. This applies to synchronous and asynchronous execution and to reading rows, columns, and subsequent result sets. Existing catches for provider exception types should catch `DubUrlCommandTimeoutException` for these failures.

@@ -45,6 +45,57 @@ internal sealed class DatabaseCommandExecutor
     }
 
     public OwnedDataReader ExecuteOwnedReader(ICommandProvider commandProvider)
+        => ExecuteOwned(commandProvider, OpenReader);
+
+    public Task<OwnedDataReader> ExecuteOwnedReaderAsync(ICommandProvider commandProvider, CancellationToken cancellationToken)
+        => ExecuteOwnedAsync(commandProvider, OpenReaderAsync, cancellationToken);
+
+    public IQueryResult Query(ICommandProvider commandProvider, QueryRepresentation? representation)
+        => ExecuteOwned<IQueryResult>(commandProvider, (command, lease) =>
+        {
+            var arrow = SelectArrow(command, representation);
+            return arrow is null
+                ? QueryResult.FromReader(OpenReader(command, lease), ReaderSupport(command))
+                : OpenArrow(command, lease, arrow, default);
+        });
+
+    public Task<IQueryResult> QueryAsync(ICommandProvider commandProvider, QueryRepresentation? representation, CancellationToken cancellationToken)
+        => ExecuteOwnedAsync<IQueryResult>(commandProvider, async (command, lease, token) =>
+        {
+            var arrow = SelectArrow(command, representation);
+            return arrow is null
+                ? QueryResult.FromReader(await OpenReaderAsync(command, lease, token).ConfigureAwait(false), ReaderSupport(command))
+                : OpenArrow(command, lease, arrow, token);
+        }, cancellationToken);
+
+    private static IArrowQueryCommand? SelectArrow(IDbCommand command, QueryRepresentation? representation)
+    {
+        if (command is IArrowQueryCommand arrow && representation is (null or QueryRepresentation.ArrowStream))
+            return arrow;
+        QueryResult.RequireReader(representation);
+        return null;
+    }
+
+    private static QueryRepresentationSupport ReaderSupport(IDbCommand command)
+        => command is IArrowQueryCommand ? QueryRepresentationSupport.Adapted : QueryRepresentationSupport.Native;
+
+    private static QueryResult OpenArrow(IDbCommand command, ConnectionLease lease, IArrowQueryCommand arrow, CancellationToken token)
+    {
+        var stream = SqlErrorTranslation.Execute(command, () => arrow.ExecuteArrow(token), token);
+        return new QueryResult(stream, QueryRepresentation.ArrowStream, QueryRepresentationSupport.Native,
+            () => arrow.GetArrowColumns(stream), command, lease);
+    }
+
+    private static OwnedDataReader OpenReader(IDbCommand command, ConnectionLease lease)
+        => new(SqlErrorTranslation.Execute(command, command.ExecuteReader), command, lease);
+
+    private static async Task<OwnedDataReader> OpenReaderAsync(DbCommand command, ConnectionLease lease, CancellationToken cancellationToken)
+    {
+        var reader = await SqlErrorTranslation.ExecuteAsync(command, () => command.ExecuteReaderAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        return new OwnedDataReader(reader, command, lease);
+    }
+
+    private T ExecuteOwned<T>(ICommandProvider commandProvider, Func<IDbCommand, ConnectionLease, T> execute)
     {
         var lease = _source().Acquire();
         try
@@ -52,8 +103,7 @@ internal sealed class DatabaseCommandExecutor
             var command = CreateCommand(commandProvider, lease.Handle);
             try
             {
-                var reader = SqlErrorTranslation.Execute(command, command.ExecuteReader);
-                return new OwnedDataReader(reader, command, lease);
+                return execute(command, lease);
             }
             catch
             {
@@ -68,7 +118,10 @@ internal sealed class DatabaseCommandExecutor
         }
     }
 
-    public async Task<OwnedDataReader> ExecuteOwnedReaderAsync(ICommandProvider commandProvider, CancellationToken cancellationToken)
+    private async Task<T> ExecuteOwnedAsync<T>(
+        ICommandProvider commandProvider,
+        Func<DbCommand, ConnectionLease, CancellationToken, Task<T>> execute,
+        CancellationToken cancellationToken)
     {
         var lease = await _source().AcquireAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -76,8 +129,7 @@ internal sealed class DatabaseCommandExecutor
             var command = CreateDbCommand(commandProvider, lease.Connection);
             try
             {
-                var reader = await SqlErrorTranslation.ExecuteAsync(command, () => command.ExecuteReaderAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-                return new OwnedDataReader(reader, command, lease);
+                return await execute(command, lease, cancellationToken).ConfigureAwait(false);
             }
             catch
             {

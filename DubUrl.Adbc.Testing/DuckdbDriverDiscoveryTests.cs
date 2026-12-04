@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace DubUrl.Adbc.Testing;
 
 [NonParallelizable]
-public class DuckdbDriverDiscoveryTests
+public partial class DuckdbDriverDiscoveryTests
 {
     private string root = null!;
     private string? previousDriverPath;
@@ -30,6 +30,7 @@ public class DuckdbDriverDiscoveryTests
     {
         Environment.SetEnvironmentVariable("ADBC_DRIVER_PATH", previousDriverPath);
         DbProviderFactories.UnregisterFactory(Provider);
+        DbProviderFactories.UnregisterFactory("DuckDB.NET.Data");
         var parent = Path.GetFullPath(TestContext.CurrentContext.WorkDirectory) + Path.DirectorySeparatorChar;
         if (!Path.GetFullPath(root).StartsWith(parent, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Unexpected test directory.");
@@ -308,9 +309,10 @@ public class DuckdbDriverDiscoveryTests
         using var stream = statement.ExecuteQuery().Stream!;
         Assert.That(stream.Schema.FieldsList, Has.Count.EqualTo(1));
     }
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task InstalledConnector_IsolatesDriverButSharesPublicArrowContracts(bool nativeApi)
+    [TestCase("reader")]
+    [TestCase("session")]
+    [TestCase("query")]
+    public async Task InstalledConnector_IsolatesDriverButSharesPublicArrowContracts(string api)
     {
         const string family = "DubUrl.Provider.DuckDb";
         var definition = new DubUrl.Core.ProviderPacks.ConnectorDefinition
@@ -353,7 +355,7 @@ public class DuckdbDriverDiscoveryTests
             Is.Not.SameAs(System.Runtime.Loader.AssemblyLoadContext.Default));
         Assert.That(factory, Is.InstanceOf<AdbcProviderFactory>());
         Environment.SetEnvironmentVariable("ADBC_DRIVER_PATH", WriteManifest(null));
-        if (nativeApi)
+        if (api == "session")
         {
             using var session = new AdbcConnectionUrl("adbc+duckdb://", registry).Open();
             using var statement = session.Connection.CreateStatement();
@@ -363,7 +365,16 @@ public class DuckdbDriverDiscoveryTests
             Assert.That(((Apache.Arrow.Int64Array)batch!.Column(0)).GetValue(0), Is.EqualTo(42));
         }
         else
-            Assert.That(new DatabaseUrl(new ConnectionUrlFactory(registry), "adbc+duckdb://")
-                .ReadScalar<long>("SELECT 42::BIGINT"), Is.EqualTo(42));
+        {
+            await using var database = new DatabaseUrl(new ConnectionUrlFactory(registry), "adbc+duckdb://");
+            if (api == "query")
+            {
+                using var stream = await database.ExecuteArrowStreamAsync("SELECT 42::BIGINT");
+                using var batch = await stream.ReadNextRecordBatchAsync();
+                Assert.That(((Apache.Arrow.Int64Array)batch!.Column(0)).GetValue(0), Is.EqualTo(42));
+            }
+            else
+                Assert.That(database.ReadScalar<long>("SELECT 42::BIGINT"), Is.EqualTo(42));
+        }
     }
 }

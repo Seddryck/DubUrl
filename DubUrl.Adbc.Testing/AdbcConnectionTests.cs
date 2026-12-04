@@ -12,7 +12,7 @@ using NativeConnection = Apache.Arrow.Adbc.AdbcConnection;
 namespace DubUrl.Adbc.Testing;
 
 [NonParallelizable]
-public class AdbcConnectionTests
+public partial class AdbcConnectionTests
 {
     private const string Provider = "DubUrl.Provider.DuckDb.Adbc";
     private Mock<AdbcDriver> driver = null!;
