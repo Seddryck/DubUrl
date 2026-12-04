@@ -52,7 +52,8 @@ internal sealed class AnalysisServicesAnalyticalReader(bool tabularScheme) : IAn
             inventory.Add(AnalyticalFeature.Catalogs, Catalog(name));
         if (string.IsNullOrEmpty(catalog))
         {
-            foreach (var feature in Enum.GetValues<AnalyticalFeature>().Where(feature => feature != AnalyticalFeature.Catalogs))
+            foreach (var feature in Enum.GetValues<AnalyticalFeature>().Where(feature => feature is not
+                (AnalyticalFeature.Catalogs or AnalyticalFeature.SemanticViews or AnalyticalFeature.DimensionFields or AnalyticalFeature.Facts)))
                 inventory.Record(feature, AnalyticalCoverage.Inaccessible, "the current catalog (select a catalog in the connection URL)");
             return inventory.Complete();
         }
