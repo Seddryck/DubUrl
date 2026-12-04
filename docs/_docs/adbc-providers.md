@@ -128,7 +128,32 @@ For a managed driver, construct `AdbcProviderFactory` with a delegate that creat
 a fresh `Apache.Arrow.Adbc.AdbcDriver` for each opened connection. The connection
 owns and disposes that driver; do not return a shared driver instance.
 
-### Arrow-native batch access
+### Arrow results from DatabaseUrl
+
+Use `QueryAsync` on an ADBC URL when the caller can process Arrow batches. The `DubUrl.Adbc` extensions expose the driver's schema and batches through the common query result.
+
+```csharp
+using DubUrl;
+using DubUrl.Adbc;
+
+await using var database = new DatabaseUrl("adbc+duckdb:///customer.db");
+await using var result = await database.QueryAsync("SELECT id, name FROM Customer", cancellationToken);
+var schema = result.GetArrowSchema();
+using var stream = result.AsArrowStream();
+while (await stream.ReadNextRecordBatchAsync(cancellationToken) is { } batch)
+{
+    using (batch)
+    {
+        // Process the Arrow columns.
+    }
+}
+```
+
+If the caller always needs Arrow, use `using var stream = await database.ExecuteArrowStreamAsync(sql, cancellationToken);` to transfer ownership directly to the stream. Disposing either the result or the stream releases the execution, including after an early exit. A batch read that fails or observes cancellation also releases the execution. The caller owns batches already returned.
+
+For a streaming `IDataReader` on the same ADBC URL, request `QueryRepresentation.DataReader` before execution. See [DatabaseUrl API]({{ '/docs/class-databaseUrl/' | relative_url }}) for the capability matrix and row migration example.
+
+### Direct ADBC sessions
 
 Choose `AdbcConnectionUrl` when downstream code processes Arrow columns, buffers,
 or batches. It uses the same driver registration, URL mappings, database options,
@@ -186,13 +211,12 @@ configuration, including `DuckdbAdbcFactory.Instance` discovery or an explicit
 
 ### Choosing an API
 
-Use `ConnectionUrl` or `DatabaseUrl` for existing ADO.NET consumers, row-oriented
-applications, or integrations expecting `IDbConnection`/`IDataReader`. Those
-contracts remain unchanged. Use `AdbcConnectionUrl` for direct Arrow batch access;
-its statements and streams use Apache's native APIs instead of an ADO.NET adapter.
-Provider capabilities, including schema metadata and transactions, depend on the
-Apache client and selected driver. Existing `duckdb://` and `odbc+duckdb://`
-mappings continue to use their own providers.
+Use `DatabaseUrl.QueryAsync` for URL-based query execution with a choice of result
+representation. It shares command provisioning and connection ownership with
+the row-oriented APIs. Use `AdbcConnectionUrl` when you need direct control over
+Apache ADBC statements and sessions. Provider capabilities, including schema
+metadata and transactions, depend on the Apache client and selected driver.
+The `duckdb://` and `odbc+duckdb://` mappings use their respective row providers.
 
 The `duckdb-adbc` connector archive exposes the same mapping and singleton factory.
 It contains managed dependencies only; native DuckDB installation remains a prerequisite.

@@ -79,7 +79,7 @@ internal sealed class AdbcConnectionWrapper(Func<AdbcDriver> createDriver) : DbC
     }
 
     public override void ChangeDatabase(string databaseName) => GetConnection().ChangeDatabase(databaseName);
-    protected override DbCommand CreateDbCommand() => new AdbcCommandWrapper(this, GetConnection().CreateCommand());
+    protected override DbCommand CreateDbCommand() => new AdbcCommandWrapper(this, (Apache.Arrow.Adbc.Client.AdbcCommand)GetConnection().CreateCommand());
     protected override DbTransaction BeginDbTransaction(System.Data.IsolationLevel isolationLevel) => GetConnection().BeginTransaction(isolationLevel);
     public override DataTable GetSchema() => GetConnection().GetSchema();
     public override DataTable GetSchema(string collectionName) => GetConnection().GetSchema(collectionName);

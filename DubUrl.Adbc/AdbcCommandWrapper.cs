@@ -1,13 +1,16 @@
+using Apache.Arrow.Ipc;
+using DubUrl.Querying;
+using ClientCommand = Apache.Arrow.Adbc.Client.AdbcCommand;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 
 namespace DubUrl.Adbc;
 
-internal sealed class AdbcCommandWrapper(DbConnection connection, DbCommand inner) : DbCommand
+internal sealed class AdbcCommandWrapper(DbConnection connection, ClientCommand inner) : DbCommand, IArrowQueryCommand
 {
     [AllowNull]
-    public override string CommandText { get => inner.CommandText; set => inner.CommandText = value; }
+    public override string CommandText { get => inner.CommandText; set => inner.CommandText = value ?? string.Empty; }
     public override int CommandTimeout { get => inner.CommandTimeout; set => inner.CommandTimeout = value; }
     public override CommandType CommandType { get => inner.CommandType; set => inner.CommandType = value; }
     public override bool DesignTimeVisible { get; set; }
@@ -28,6 +31,24 @@ internal sealed class AdbcCommandWrapper(DbConnection connection, DbCommand inne
     public override void Prepare() => inner.Prepare();
     protected override DbParameter CreateDbParameter() => inner.CreateParameter();
     public override int ExecuteNonQuery() => inner.ExecuteNonQuery();
+
+    IDisposable IArrowQueryCommand.ExecuteArrow(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // ExecuteQuery binds the Apache client's parameters but never creates a row reader.
+        var stream = inner.ExecuteQuery().Stream
+            ?? throw new InvalidOperationException("The ADBC query did not return an Arrow stream.");
+        if (cancellationToken.IsCancellationRequested)
+        {
+            stream.Dispose();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        return stream;
+    }
+
+    IReadOnlyList<QueryColumn> IArrowQueryCommand.GetArrowColumns(IDisposable stream)
+        => Array.AsReadOnly(((IArrowArrayStream)stream).Schema.FieldsList
+            .Select(field => new QueryColumn(field.Name, field.DataType.Name)).ToArray());
 
     public override object? ExecuteScalar()
     {

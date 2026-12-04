@@ -20,6 +20,12 @@ internal static class SqlErrorTranslation
         catch (Exception error) when (Translate(error, command, cancellationToken) is { } translated) { throw translated; }
     }
 
+    internal static async ValueTask<T> ExecuteValueAsync<T>(IDbCommand command, Func<ValueTask<T>> action, CancellationToken cancellationToken)
+    {
+        try { return await action().ConfigureAwait(false); }
+        catch (Exception error) when (Translate(error, command, cancellationToken) is { } translated) { throw translated; }
+    }
+
     private static Exception? Translate(Exception error, IDbCommand command, CancellationToken cancellationToken)
     {
         if (CommandTimeoutTranslation.IsMatch(error))
