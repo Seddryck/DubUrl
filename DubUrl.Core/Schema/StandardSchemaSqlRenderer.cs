@@ -34,6 +34,11 @@ public class StandardSchemaSqlRenderer : ISchemaSqlRenderer
         return type;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>Wrapping renderers can override type rendering. They must opt in to enforcement for the type they produce.</remarks>
+    public virtual ColumnTypeResolution ResolveColumnType(IDialect dialect, string type, int? length, int precision, int scale, bool nativeType)
+        => new(RenderColumnType(dialect, type, length, precision, scale, nativeType), StringLengthEnforcement.Unknown);
+
     public virtual void ValidateKeyColumn(IDialect dialect, string type, string table, string column)
         => fallback?.ValidateKeyColumn(dialect, type, table, column);
 

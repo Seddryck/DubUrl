@@ -22,6 +22,18 @@ public interface ISchemaSqlRenderer
     string RenderColumnType(IDialect dialect, string type, int? length, int precision, int scale, bool nativeType)
         => StandardSchemaSqlRenderer.Instance.RenderColumnType(dialect, type, length, precision, scale, nativeType);
 
+    /// <summary>Resolves the SQL type and its effective string-length enforcement without a connection.</summary>
+    /// <param name="dialect">The dialect used to resolve the type.</param>
+    /// <param name="type">The selected native type or the mapped logical type, including after logical fallback.</param>
+    /// <param name="length">The requested length, where null means unspecified and -1 means explicitly unbounded.</param>
+    /// <param name="precision">The requested precision.</param>
+    /// <param name="scale">The requested scale.</param>
+    /// <param name="nativeType">Whether the selected type came from native type resolution.</param>
+    /// <remarks>Providers that supply enforcement should share type resolution and dimension validation with
+    /// <see cref="RenderColumnType"/>. Providers own engine- and collation-specific length semantics.</remarks>
+    ColumnTypeResolution ResolveColumnType(IDialect dialect, string type, int? length, int precision, int scale, bool nativeType)
+        => new(RenderColumnType(dialect, type, length, precision, scale, nativeType), StringLengthEnforcement.Unknown);
+
     /// <summary>Rejects a resolved SQL type that cannot participate in a key.</summary>
     void ValidateKeyColumn(IDialect dialect, string type, string table, string column) { }
 
