@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Data;
 using System.Data.Common;
+using System.Data.SqlTypes;
 
 namespace DubUrl.Adbc;
 
@@ -100,11 +101,21 @@ internal sealed class AdbcDataReaderWrapper(DbDataReader inner, DbConnection? co
     public override bool IsDBNull(int ordinal) => GetValue(ordinal) is DBNull;
     public override bool GetBoolean(int ordinal) => inner.GetBoolean(ordinal);
     public override byte GetByte(int ordinal) => inner.GetByte(ordinal);
-    public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length) => inner.GetBytes(ordinal, dataOffset, buffer, bufferOffset, length);
+    public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length)
+        => CopyField<byte>((byte[])GetValue(ordinal), dataOffset, buffer, bufferOffset, length);
     public override char GetChar(int ordinal) => inner.GetChar(ordinal);
-    public override long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length) => inner.GetChars(ordinal, dataOffset, buffer, bufferOffset, length);
-    public override DateTime GetDateTime(int ordinal) => inner.GetDateTime(ordinal);
-    public override decimal GetDecimal(int ordinal) => inner.GetDecimal(ordinal);
+    public override long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length)
+        => CopyField<char>(((string)GetValue(ordinal)).AsSpan(), dataOffset, buffer, bufferOffset, length);
+    public override DateTime GetDateTime(int ordinal)
+    {
+        var value = GetValue(ordinal);
+        return value is DateTimeOffset timestamp ? timestamp.UtcDateTime : (DateTime)value;
+    }
+    public override decimal GetDecimal(int ordinal)
+    {
+        var value = GetValue(ordinal);
+        return value is SqlDecimal number ? number.Value : Convert.ToDecimal(value);
+    }
     public override double GetDouble(int ordinal) => inner.GetDouble(ordinal);
     public override float GetFloat(int ordinal) => inner.GetFloat(ordinal);
     public override Guid GetGuid(int ordinal) => inner.GetGuid(ordinal);
@@ -112,6 +123,30 @@ internal sealed class AdbcDataReaderWrapper(DbDataReader inner, DbConnection? co
     public override int GetInt32(int ordinal) => inner.GetInt32(ordinal);
     public override long GetInt64(int ordinal) => inner.GetInt64(ordinal);
     public override string GetString(int ordinal) => inner.GetString(ordinal);
-    public override T GetFieldValue<T>(int ordinal) => inner.GetFieldValue<T>(ordinal);
+    public override T GetFieldValue<T>(int ordinal)
+    {
+        if (typeof(T) == typeof(decimal))
+            return (T)(object)GetDecimal(ordinal);
+        if (typeof(T) == typeof(DateTime))
+            return (T)(object)GetDateTime(ordinal);
+        return inner.GetFieldValue<T>(ordinal);
+    }
     public override DataTable? GetSchemaTable() => inner.GetSchemaTable();
+
+    private static long CopyField<T>(ReadOnlySpan<T> data, long dataOffset, T[]? buffer, int bufferOffset, int length)
+    {
+        // A null buffer requests the full field length regardless of the offsets.
+        if (buffer is null)
+            return data.Length;
+        ArgumentOutOfRangeException.ThrowIfNegative(dataOffset);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentOutOfRangeException.ThrowIfNegative(bufferOffset);
+        if (bufferOffset > buffer.Length || length > buffer.Length - bufferOffset)
+            throw new ArgumentException("The requested length exceeds the destination buffer.", nameof(length));
+        if (dataOffset >= data.Length)
+            return 0;
+        var count = Math.Min(length, data.Length - (int)dataOffset);
+        data.Slice((int)dataOffset, count).CopyTo(buffer.AsSpan(bufferOffset, count));
+        return count;
+    }
 }
