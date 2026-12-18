@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\DubUrl.Adbc\DubUrl.Adbc.csproj" />
+    <ProjectReference Include="..\DubUrl.BulkCopy\DubUrl.BulkCopy.csproj" />
     <PackageReference Include="DubUrl.Provider.DuckDb.Adbc" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.DuckDb" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
