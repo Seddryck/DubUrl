@@ -2,17 +2,33 @@ using System.Collections;
 using System.Data;
 using System.Data.Common;
 using System.Data.SqlTypes;
+using ClientReader = Apache.Arrow.Adbc.Client.AdbcDataReader;
 
 namespace DubUrl.Adbc;
 
 // Preserve CloseConnection semantics for the owning DubUrl connection, so closing
 // a reader also releases the native database and driver.
-internal sealed class AdbcDataReaderWrapper(DbDataReader inner, DbConnection? connection) : DbDataReader
+internal sealed class AdbcDataReaderWrapper : DbDataReader
 {
+    private readonly DbDataReader inner;
+    private readonly DbConnection? connection;
+    private readonly Action cancel;
     private bool closed;
     private bool? hasRows;
     private bool prefetched;
     private bool finished;
+
+    public AdbcDataReaderWrapper(DbDataReader inner, DbConnection? connection, Action cancel)
+    {
+        this.inner = inner;
+        this.connection = connection;
+        this.cancel = cancel;
+        // The Apache client's struct converter serializes a null struct as the
+        // string "null". Consult the Arrow validity bitmap before conversion.
+        if (inner is ClientReader reader)
+            reader.OnGetValue += (array, index) => array.IsNull(index) ? DBNull.Value : null!;
+    }
+
     public override void Close()
     {
         if (closed)
@@ -73,21 +89,41 @@ internal sealed class AdbcDataReaderWrapper(DbDataReader inner, DbConnection? co
         }
         if (finished)
             return false;
-        while (await inner.ReadAsync(cancellationToken).ConfigureAwait(false))
-            if (inner.HasRows)
+        using var registration = AdbcCancellation.Register(cancellationToken, cancel);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            while (await inner.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                hasRows = true;
-                return true;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (inner.HasRows)
+                {
+                    hasRows = true;
+                    return true;
+                }
             }
-        hasRows ??= false;
-        finished = true;
-        return false;
+            cancellationToken.ThrowIfCancellationRequested();
+            hasRows ??= false;
+            finished = true;
+            return false;
+        }
+        catch (Exception error) when (AdbcCancellation.IsRequested(error, cancellationToken))
+        {
+            throw new OperationCanceledException(error.Message, error, cancellationToken);
+        }
     }
     public override Task<bool> NextResultAsync(CancellationToken cancellationToken) => inner.NextResultAsync(cancellationToken);
     public override IEnumerator GetEnumerator() => new DbEnumerator(this, false);
     public override string GetName(int ordinal) => inner.GetName(ordinal);
     public override int GetOrdinal(string name) => inner.GetOrdinal(name);
-    public override string GetDataTypeName(int ordinal) => inner.GetDataTypeName(ordinal);
+    public override string GetDataTypeName(int ordinal)
+    {
+        var name = inner.GetDataTypeName(ordinal);
+        // Some ADBC drivers provide only Arrow field types. Preserve that metadata
+        // without converting a row or fetching an Arrow batch.
+        return string.IsNullOrEmpty(name) && inner is ClientReader reader
+            ? reader.ArrowSchema.FieldsList[ordinal].DataType.Name : name;
+    }
     public override Type GetFieldType(int ordinal) => inner.GetFieldType(ordinal);
     public override object GetValue(int ordinal) => inner.GetValue(ordinal) ?? DBNull.Value;
     public override int GetValues(object[] values)
@@ -131,7 +167,19 @@ internal sealed class AdbcDataReaderWrapper(DbDataReader inner, DbConnection? co
             return (T)(object)GetDateTime(ordinal);
         return inner.GetFieldValue<T>(ordinal);
     }
-    public override DataTable? GetSchemaTable() => inner.GetSchemaTable();
+    public override DataTable? GetSchemaTable()
+    {
+        var table = inner.GetSchemaTable();
+        if (table is null)
+            return null;
+        const string typeName = "DataTypeName";
+        if (!table.Columns.Contains(typeName))
+            table.Columns.Add(typeName, typeof(string));
+        foreach (DataRow row in table.Rows)
+            if (row.IsNull(typeName) || string.IsNullOrEmpty((string)row[typeName]))
+                row[typeName] = GetDataTypeName((int)row[SchemaTableColumn.ColumnOrdinal]);
+        return table;
+    }
 
     private static long CopyField<T>(ReadOnlySpan<T> data, long dataOffset, T[]? buffer, int bufferOffset, int length)
     {
