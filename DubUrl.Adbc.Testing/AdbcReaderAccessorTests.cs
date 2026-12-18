@@ -85,6 +85,24 @@ public class AdbcReaderAccessorTests
     }
 
     [Test]
+    public void ExecuteReader_NestedNullsRemainDatabaseNulls()
+    {
+        using var connection = new ConnectionUrl("adbc+duckdb://").Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT NULL::STRUCT(n INTEGER, s VARCHAR) AS missing, struct_pack(n := NULL::INTEGER, s := 'value') AS present, [1, NULL, 3] AS items";
+        using var reader = (DbDataReader)command.ExecuteReader();
+        Assert.That(reader.GetDataTypeName(0), Is.EqualTo("struct"));
+        Assert.That(reader.GetDataTypeName(2), Is.EqualTo("list"));
+        Assert.That(reader.Read(), Is.True);
+        Assert.That(reader.GetValue(0), Is.EqualTo(DBNull.Value));
+        Assert.That(reader.IsDBNull(0), Is.True);
+        Assert.That(reader.IsDBNull(1), Is.False);
+        Assert.That(reader.GetValue(1), Is.TypeOf<string>());
+        var list = (Apache.Arrow.Int32Array)reader.GetValue(2);
+        Assert.That(list.IsNull(1), Is.True);
+    }
+
+    [Test]
     public void ExecuteReader_NullsAndOutOfRangeDecimalRemainExplicit()
     {
         using var connection = new ConnectionUrl("adbc+duckdb://").Open();
