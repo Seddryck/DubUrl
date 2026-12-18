@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="..\DubUrl.Core\DubUrl.Core.csproj" />
     <PackageReference Include="Apache.Arrow.Adbc.Client" Version="0.24.0" />
+    <PackageReference Include="Tomlyn" Version="2.10.1" />
   </ItemGroup>
 </Project>
