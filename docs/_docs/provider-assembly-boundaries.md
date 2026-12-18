@@ -276,3 +276,47 @@ Core defines `FileLoadCapability` and `IFileLoader`. An explicit provider module
 `registration.WithCapabilities(new FileLoadCapability(loader))`. An attributed provider can declare
 `[FileLoad(typeof(MyFileLoader))]` on its mapper. File loading and reader-based `BulkCopy` are
 independent capabilities.
+
+## Arrow stream ingestion
+
+Connectors that support Arrow ingestion can additionally reference the existing
+`DubUrl.Adbc` assembly and register an `ArrowBulkCopyCapability` using
+`ProviderRegistration.WithCapabilities(new ArrowBulkCopyCapability(provider))`.
+The provider implements `IArrowBulkCopyProvider`. Attributed mappers can use
+`[ArrowBulkCopy(typeof(MyArrowProvider))]` with a public parameterless provider
+constructor. Row-only connectors and Core require no Apache Arrow dependency.
+
+Applications can discover support independently of `IBulkCopyProvider`:
+
+```csharp
+using DubUrl.Adbc;
+using DubUrl.BulkCopy;
+
+if (destination.TryGetCapability<ArrowBulkCopyCapability>(out _))
+{
+    using var stream = await source.ExecuteArrowStreamAsync("SELECT * FROM orders", cancellationToken);
+    await destination.BulkCopyArrowAsync("orders", stream, schemaName: "sales",
+        columnMapping: new Dictionary<string, string> { ["total"] = "amount" },
+        cancellationToken: cancellationToken);
+}
+```
+
+A null mapping copies all Arrow fields by name. An explicit mapping selects
+the listed source fields and names their corresponding destination columns.
+Table and schema are separate identifiers; a null schema uses the provider's
+default. Providers must reject unsupported mappings before writing rows and
+preserve Arrow null values.
+
+The caller retains ownership of the stream and must dispose it after the
+operation completes, including on failure or cancellation. The provider owns
+all destination connections, driver resources and batches acquired during the
+operation, and releases them before completing the task. The supplied token
+applies to connection acquisition, asynchronous reads and writes. Cancellation
+and source or destination errors propagate to the caller. Transaction and
+partial-write behavior are provider-specific.
+
+When Arrow support is absent, applications can separately check
+`TryGetCapability<IBulkCopyProvider>` and use the existing row API with a
+separately prepared IDataReader. Decide on the fallback before consuming the
+stream. An Arrow copy failure can leave a partially consumed stream and
+partially written destination.
