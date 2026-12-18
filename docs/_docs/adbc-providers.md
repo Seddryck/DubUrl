@@ -190,6 +190,32 @@ If the caller always needs Arrow, use `using var stream = await database.Execute
 
 For a streaming `IDataReader` on the same ADBC URL, request `QueryRepresentation.DataReader` before execution. See [DatabaseUrl API]({{ '/docs/class-databaseUrl/' | relative_url }}) for the capability matrix and row migration example.
 
+### Reading map values with ADO.NET
+
+An Arrow map column is exposed by the ADO.NET reader as an ordered
+`IReadOnlyList<KeyValuePair<object, object?>>`. Keys and values retain their
+adapted CLR types. Entries with duplicate keys retain their original order.
+A null map returns `DBNull.Value`; a present map with no entries returns an
+empty list. Null values within a map are represented by `null`.
+
+```csharp
+if (!reader.IsDBNull(ordinal))
+{
+    var entries = (IReadOnlyList<KeyValuePair<object, object?>>)reader.GetValue(ordinal);
+    foreach (var entry in entries)
+        Console.WriteLine($"{entry.Key}: {entry.Value}");
+}
+```
+
+Map entries are materialized only for the requested row and remain available
+when the reader advances or closes. Nested maps use the same representation,
+list values within a map become read-only lists of values, and struct values
+within a map become ordered read-only lists of named fields. Struct columns
+containing maps use the same ordered field representation so nested maps and
+duplicate keys remain accessible. The column's Arrow type name remains `map`
+(or `struct` for a containing struct column). The native Arrow representation
+continues to expose the original `MapArray` without row adaptation.
+
 ### Direct ADBC sessions
 
 Choose `AdbcConnectionUrl` when downstream code processes Arrow columns, buffers,
