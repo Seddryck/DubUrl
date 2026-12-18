@@ -27,23 +27,35 @@ internal sealed class AdbcCommandWrapper(DbConnection connection, ClientCommand 
     }
     protected override DbParameterCollection DbParameterCollection => inner.Parameters;
     protected override DbTransaction? DbTransaction { get => inner.Transaction; set => inner.Transaction = value; }
-    public override void Cancel() => inner.Cancel();
+    public override void Cancel() => inner.AdbcStatement.Cancel();
     public override void Prepare() => inner.Prepare();
     protected override DbParameter CreateDbParameter() => inner.CreateParameter();
     public override int ExecuteNonQuery() => inner.ExecuteNonQuery();
 
-    IDisposable IArrowQueryCommand.ExecuteArrow(CancellationToken cancellationToken)
+    IDisposable IArrowQueryCommand.ExecuteArrow(CancellationToken cancellationToken) => ExecuteStream(cancellationToken);
+
+    private IArrowArrayStream ExecuteStream(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // ExecuteQuery binds the Apache client's parameters but never creates a row reader.
-        var stream = inner.ExecuteQuery().Stream
-            ?? throw new InvalidOperationException("The ADBC query did not return an Arrow stream.");
+        IArrowArrayStream stream;
+        try
+        {
+            using var registration = AdbcCancellation.Register(cancellationToken, Cancel);
+            cancellationToken.ThrowIfCancellationRequested();
+            // ExecuteQuery binds the Apache client's parameters but never creates a row reader.
+            stream = inner.ExecuteQuery().Stream
+                ?? throw new InvalidOperationException("The ADBC query did not return an Arrow stream.");
+        }
+        catch (Exception error) when (AdbcCancellation.IsRequested(error, cancellationToken))
+        {
+            throw new OperationCanceledException(error.Message, error, cancellationToken);
+        }
         if (cancellationToken.IsCancellationRequested)
         {
             stream.Dispose();
             cancellationToken.ThrowIfCancellationRequested();
         }
-        return stream;
+        return new CancellableArrowStream(stream, Cancel);
     }
 
     IReadOnlyList<QueryColumn> IArrowQueryCommand.GetArrowColumns(IDisposable stream)
@@ -57,9 +69,23 @@ internal sealed class AdbcCommandWrapper(DbConnection connection, ClientCommand 
     }
 
     protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
+        => CreateReader(behavior, CancellationToken.None);
+
+    private DbDataReader CreateReader(CommandBehavior behavior, CancellationToken cancellationToken)
     {
-        var reader = inner.ExecuteReader(behavior & ~CommandBehavior.CloseConnection);
-        return new AdbcDataReaderWrapper(reader, behavior.HasFlag(CommandBehavior.CloseConnection) ? connection : null);
+        if ((behavior & ~CommandBehavior.CloseConnection) is not (CommandBehavior.Default or CommandBehavior.SchemaOnly))
+            throw new InvalidOperationException($"{behavior} is not supported with this provider");
+        var stream = ExecuteStream(cancellationToken);
+        try
+        {
+            return new AdbcDataReaderWrapper(stream, behavior.HasFlag(CommandBehavior.CloseConnection) ? connection : null,
+                inner.DecimalBehavior, inner.StructBehavior);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     public override async Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken)
@@ -68,12 +94,27 @@ internal sealed class AdbcCommandWrapper(DbConnection connection, ClientCommand 
         return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) && reader.FieldCount > 0 ? reader.GetValue(0) : null;
     }
 
-    public override Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken) => inner.ExecuteNonQueryAsync(cancellationToken);
-
-    protected override async Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken)
     {
-        var reader = await inner.ExecuteReaderAsync(behavior & ~CommandBehavior.CloseConnection, cancellationToken).ConfigureAwait(false);
-        return new AdbcDataReaderWrapper(reader, behavior.HasFlag(CommandBehavior.CloseConnection) ? connection : null);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var registration = AdbcCancellation.Register(cancellationToken, Cancel);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await inner.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (AdbcCancellation.IsRequested(error, cancellationToken))
+        {
+            throw new OperationCanceledException(error.Message, error, cancellationToken);
+        }
+    }
+
+    protected override Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<DbDataReader>(cancellationToken);
+        try { return Task.FromResult(CreateReader(behavior, cancellationToken)); }
+        catch (Exception error) { return Task.FromException<DbDataReader>(error); }
     }
 
     protected override void Dispose(bool disposing)

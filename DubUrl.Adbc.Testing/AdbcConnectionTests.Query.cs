@@ -38,6 +38,7 @@ public partial class AdbcConnectionTests
         await using var url = new DatabaseUrl("adbc+duckdb://");
         await using var result = await url.QueryAsync("SELECT value FROM example", representation: QueryRepresentation.DataReader);
         Assert.That(result.GetSupport(QueryRepresentation.DataReader), Is.EqualTo(QueryRepresentationSupport.Adapted));
+        Assert.That(result.Columns, Is.EqualTo(new[] { new QueryColumn("value", "int64") }));
         Assert.That(result.GetSupport(QueryRepresentation.ArrowStream), Is.EqualTo(QueryRepresentationSupport.Unsupported));
         Assert.Throws<NotSupportedException>(() => result.AsArrowStream());
         using var reader = result.AsDataReader();
@@ -66,10 +67,12 @@ public partial class AdbcConnectionTests
         using var cancel = new CancellationTokenSource();
         var stream = ReturnTrackedStream();
         statement.Setup(x => x.ExecuteQuery()).Callback(cancel.Cancel).Returns(new Apache.Arrow.Adbc.QueryResult(0, stream.Object));
+        statement.Setup(x => x.Cancel()).Throws(new AdbcException("Cancellation unavailable", AdbcStatusCode.NotImplemented));
         await using var url = new DatabaseUrl("adbc+duckdb://");
 
         await Assert.CatchAsync<OperationCanceledException>(async () => await url.QueryAsync("SELECT 42", cancel.Token));
         Assert.That(disposed, Is.EqualTo(new[] { "stream", "statement", "connection", "database", "driver" }));
+        statement.Verify(x => x.Cancel(), Times.Once);
     }
 
     [TestCase(true)]
