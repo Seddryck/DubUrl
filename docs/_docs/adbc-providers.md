@@ -108,6 +108,43 @@ searched, describe configuration steps, and omit raw manifest and loader message
 that might contain sensitive values. ODBC registration and unixODBC are separate
 from ADBC discovery. See the [ADBC discovery specification](https://arrow.apache.org/adbc/24/format/driver_manifests.html).
 
+### Reusable discovery for provider authors
+
+`DubUrl.Adbc` exposes `AdbcDriverDiscovery` for provider packages implementing their
+own URL mappings and factory. Configure the ADBC driver identifier, ordered native
+library filenames for each platform, and an optional default entry point. For example,
+a DuckDB provider can create its factory using the shared discovery implementation:
+
+```csharp
+using DubUrl.Adbc;
+
+public sealed class DuckdbAdbcFactory : AdbcProviderFactory
+{
+    public static readonly DuckdbAdbcFactory Instance = new();
+
+    private DuckdbAdbcFactory() : base(new AdbcDriverDiscovery(
+        "duckdb",
+        windowsLibraryNames: ["duckdb.dll"],
+        linuxLibraryNames: ["libduckdb.so", "duckdb.so"],
+        macOsLibraryNames: ["libduckdb.dylib", "duckdb.dylib", "libduckdb.so", "duckdb.so"],
+        defaultEntryPoint: "duckdb_adbc_init",
+        assembly: typeof(DuckdbAdbcFactory).Assembly).Load) { }
+}
+```
+
+The identifier selects `<driverName>.toml` and the corresponding Windows ADBC
+registry key. File names are searched in their configured order after checking the
+manifest in each directory. An empty filename list enables manifest discovery on
+that platform without bare-library candidates. When `defaultEntryPoint` is null,
+Apache's entry-point convention applies if the manifest or registry has no entry
+point. Supply the provider assembly so the native loader can also resolve provider
+runtime assets.
+
+Each invocation of `Load` discovers a fresh driver using current configuration.
+The owning connection or session releases the driver. For direct
+use of `AdbcDriverDiscovery.Load()`, the caller owns the returned driver. Explicit
+registration using `AdbcProviderFactory.FromNative` remains available.
+
 ### Explicit driver override
 
 To select a specific library or initialization symbol, register an explicit
