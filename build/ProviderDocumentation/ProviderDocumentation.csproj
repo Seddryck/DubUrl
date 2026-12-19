@@ -49,4 +49,7 @@
     <PackageReference Include="DubUrl.Provider.Text" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Trino" Version="$(DubUrlProviderVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../DubUrl.Compatibility/DubUrl.Compatibility.csproj" />
+  </ItemGroup>
 </Project>

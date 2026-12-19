@@ -15,7 +15,10 @@
       "DubUrl.OleDb\\DubUrl.OleDb.csproj",
       "DubUrl.Core.Testing\\DubUrl.Core.Testing.csproj",
       "DubUrl.Adbc\\DubUrl.Adbc.csproj",
-      "DubUrl.Adbc.Testing\\DubUrl.Adbc.Testing.csproj"
+      "DubUrl.Adbc.Testing\\DubUrl.Adbc.Testing.csproj",
+      "DubUrl.Querying\\DubUrl.Querying.csproj",
+      "DubUrl.MicroOrm\\DubUrl.MicroOrm.csproj",
+      "DubUrl.Compatibility\\DubUrl.Compatibility.csproj"
     ]
   }
 }

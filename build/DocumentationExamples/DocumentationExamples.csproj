@@ -23,4 +23,7 @@
   <ItemGroup>
     <Compile Include="obj/DocumentationSnippets.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../DubUrl.Compatibility/DubUrl.Compatibility.csproj" />
+  </ItemGroup>
 </Project>

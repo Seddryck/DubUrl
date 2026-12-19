@@ -9,7 +9,10 @@ $coreRoot = Join-Path $workspace '.qa-core'
 $version = $env:QA_CORE_VERSION
 $candidateProjects = [ordered]@{
     'DubUrl.Parser' = 'DubUrl.Parser/DubUrl.Parser.csproj'
-    'DubUrl' = 'DubUrl.Core/DubUrl.Core.csproj'
+    'DubUrl.Core' = 'DubUrl.Core/DubUrl.Core.csproj'
+    'DubUrl.Querying' = 'DubUrl.Querying/DubUrl.Querying.csproj'
+    'DubUrl.MicroOrm' = 'DubUrl.MicroOrm/DubUrl.MicroOrm.csproj'
+    'DubUrl' = 'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
 }
 
 foreach ($id in $candidateProjects.Keys) {
@@ -40,6 +43,9 @@ $config = @"
     <packageSource key="candidate">
       <package pattern="DubUrl" />
       <package pattern="DubUrl.Parser" />
+      <package pattern="DubUrl.Core" />
+      <package pattern="DubUrl.Querying" />
+      <package pattern="DubUrl.MicroOrm" />
     </packageSource>
     $schemaMapping
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>

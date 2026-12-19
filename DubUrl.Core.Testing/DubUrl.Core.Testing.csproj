@@ -90,4 +90,7 @@
   <Target Name="EmbedTestConnectorCatalog" BeforeTargets="AssignTargetPaths" DependsOnTargets="GenerateConnectorCatalog">
     <ItemGroup><EmbeddedResource Include="$(ConnectorCatalogOutput)" LogicalName="DubUrl.ConnectorCatalog" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <ProjectReference Include="../DubUrl.Compatibility/DubUrl.Compatibility.csproj" />
+  </ItemGroup>
 </Project>

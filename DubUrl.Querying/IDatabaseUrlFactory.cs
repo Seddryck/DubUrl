@@ -1,5 +1,4 @@
-﻿using DubUrl.Mapping;
-using DubUrl.MicroOrm;
+using DubUrl.Mapping;
 using DubUrl.Parsing;
 using DubUrl.Querying;
 using DubUrl.Querying.Dialects;

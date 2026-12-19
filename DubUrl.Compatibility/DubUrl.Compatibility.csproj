@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DubUrl</PackageId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DubUrl.MicroOrm/DubUrl.MicroOrm.csproj" />
+  </ItemGroup>
+</Project>

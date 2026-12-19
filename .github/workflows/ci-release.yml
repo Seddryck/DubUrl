@@ -206,6 +206,9 @@ jobs:
       run: |
         $projects = @(
           'DubUrl.Core/DubUrl.Core.csproj'
+          'DubUrl.Querying/DubUrl.Querying.csproj'
+          'DubUrl.MicroOrm/DubUrl.MicroOrm.csproj'
+          'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
           'DubUrl.OleDb/DubUrl.OleDb.csproj'
           'DubUrl.Extensions/DubUrl.Extensions.csproj'
           'DubUrl.Adomd/DubUrl.Adomd.csproj'
@@ -306,7 +309,13 @@ jobs:
       matrix:
         include:
         - package-id: DubUrl
+          project: DubUrl.Compatibility/DubUrl.Compatibility.csproj
+        - package-id: DubUrl.Core
           project: DubUrl.Core/DubUrl.Core.csproj
+        - package-id: DubUrl.Querying
+          project: DubUrl.Querying/DubUrl.Querying.csproj
+        - package-id: DubUrl.MicroOrm
+          project: DubUrl.MicroOrm/DubUrl.MicroOrm.csproj
         - package-id: DubUrl.OleDb
           project: DubUrl.OleDb/DubUrl.OleDb.csproj
         - package-id: DubUrl.Extensions

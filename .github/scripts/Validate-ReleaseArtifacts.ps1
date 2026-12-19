@@ -10,7 +10,10 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $packages = @(
-    @{ Id = 'DubUrl'; Assembly = 'DubUrl.Core' },
+    @{ Id = 'DubUrl'; Assembly = 'DubUrl.Compatibility' },
+    @{ Id = 'DubUrl.Core'; Assembly = 'DubUrl.Core' },
+    @{ Id = 'DubUrl.Querying'; Assembly = 'DubUrl.Querying' },
+    @{ Id = 'DubUrl.MicroOrm'; Assembly = 'DubUrl.MicroOrm' },
     @{ Id = 'DubUrl.OleDb'; Assembly = 'DubUrl.OleDb' },
     @{ Id = 'DubUrl.Extensions'; Assembly = 'DubUrl.Extensions' },
     @{ Id = 'DubUrl.Adomd'; Assembly = 'DubUrl.Adomd' },
@@ -61,14 +64,27 @@ foreach ($package in $packages) {
         $reader = [IO.StreamReader]::new($archive.GetEntry("$($package.Id).nuspec").Open())
         try { [xml] $specification = $reader.ReadToEnd() } finally { $reader.Dispose() }
         $dependencies = @($specification.SelectNodes("//*[local-name()='dependency']") | ForEach-Object { $_.id })
-        Assert-Condition ('DubUrl.Core' -notin $dependencies) "Package '$($package.Id)' depends on the retired DubUrl.Core package."
-        if ($package.Id -eq 'DubUrl') {
-            Assert-Condition (@($dependencies | Where-Object { $_ -like 'DubUrl.Provider.*' }).Count -eq 0) 'DubUrl must not bring provider implementations.'
-            Assert-Condition ($entries -contains 'buildTransitive/DubUrl.targets') "DubUrl package is missing its single-file dependency discovery target."
+        if ($package.Id -in @('DubUrl', 'DubUrl.Core', 'DubUrl.Querying', 'DubUrl.MicroOrm')) {
+            $expectedDependency = @{
+                'DubUrl' = 'DubUrl.MicroOrm'
+                'DubUrl.Core' = 'DubUrl.Parser'
+                'DubUrl.Querying' = 'DubUrl.Core'
+                'DubUrl.MicroOrm' = 'DubUrl.Querying'
+            }[$package.Id]
+            foreach ($framework in $frameworks) {
+                $dependency = $specification.SelectSingleNode(
+                    "//*[local-name()='group' and @targetFramework='$framework']/*[local-name()='dependency' and @id='$expectedDependency']")
+                Assert-Condition ($dependency.version -eq $Version) "$($package.Id) must depend on $expectedDependency $Version for $framework."
+            }
+        }
+        if ($package.Id -eq 'DubUrl.Core') {
+            Assert-Condition ('DubUrl.Querying' -notin $dependencies -and 'DubUrl.MicroOrm' -notin $dependencies -and 'Didot.Core' -notin $dependencies) 'Core must remain independent of querying implementation.'
+            Assert-Condition (@($dependencies | Where-Object { $_ -like 'DubUrl.Provider.*' }).Count -eq 0) 'DubUrl.Core must not bring provider implementations.'
+            Assert-Condition ($entries -contains 'buildTransitive/DubUrl.Core.targets') "DubUrl.Core package is missing its single-file dependency discovery target."
             foreach ($framework in $frameworks) {
                 $parserDependency = $specification.SelectSingleNode(
                     "//*[local-name()='group' and @targetFramework='$framework']/*[local-name()='dependency' and @id='DubUrl.Parser']")
-                Assert-Condition ($parserDependency.version -eq $Version) "DubUrl must depend on DubUrl.Parser $Version for $framework."
+                Assert-Condition ($parserDependency.version -eq $Version) "DubUrl.Core must depend on DubUrl.Parser $Version for $framework."
             }
         }
 
