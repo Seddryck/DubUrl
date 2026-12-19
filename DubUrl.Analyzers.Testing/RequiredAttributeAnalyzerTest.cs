@@ -28,6 +28,12 @@ public class RequiredAttributeAnalyzerTest
         {
             public class BaseLocatorAttribute : System.Attribute { }
         }
+        namespace DubUrl.Provider.Odbc.Drivers.Discovery
+        {
+            public abstract class BaseDriverLocator { }
+            public class DriverAttribute : System.Attribute { }
+            public class DriverAttribute<T> : DriverAttribute { }
+        }
         namespace DubUrl.OleDb
         {
             public abstract class BaseProviderLocator { }
@@ -38,6 +44,7 @@ public class RequiredAttributeAnalyzerTest
     [TestCase("public class Missing : DubUrl.Mapping.IDatabase {}", "DUB001")]
     [TestCase("public class Missing : DubUrl.Mapping.BaseMapper {}", "DUB002")]
     [TestCase("public class Missing : DubUrl.Locating.OdbcDriver.BaseDriverLocator {}", "DUB003")]
+    [TestCase("public class Missing : DubUrl.Provider.Odbc.Drivers.Discovery.BaseDriverLocator {}", "DUB003")]
     [TestCase("public class Missing : DubUrl.OleDb.BaseProviderLocator {}", "DUB004")]
     [TestCase("public abstract class Parent : DubUrl.Mapping.IDatabase {} public class Missing : Parent {}", "DUB001")]
     [TestCase("[DubUrl.Mapping.Database<int>] public abstract class Parent : DubUrl.Mapping.IDatabase {} public class Missing : Parent {}", "DUB001")]
@@ -59,6 +66,7 @@ public class RequiredAttributeAnalyzerTest
     [TestCase("public interface IChild : DubUrl.Mapping.IDatabase {} [DubUrl.Mapping.Database<int>] public class Valid : IChild {}")]
     [TestCase("[DubUrl.Mapping.WrapperMapper<int>] public class Valid : DubUrl.Mapping.BaseMapper {}")]
     [TestCase("[DubUrl.Locating.OdbcDriver.Driver<int>] public class Valid : DubUrl.Locating.OdbcDriver.BaseDriverLocator {}")]
+    [TestCase("[DubUrl.Provider.Odbc.Drivers.Discovery.Driver<int>] public class Valid : DubUrl.Provider.Odbc.Drivers.Discovery.BaseDriverLocator {}")]
     [TestCase("[DubUrl.OleDb.AlternativeProvider<int>] public class Valid : DubUrl.OleDb.BaseProviderLocator {}")]
     [TestCase("public abstract class Valid : DubUrl.Mapping.IDatabase {}")]
     [TestCase("internal class Valid : DubUrl.Mapping.BaseMapper {}")]

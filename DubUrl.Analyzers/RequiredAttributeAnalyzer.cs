@@ -8,10 +8,12 @@ namespace DubUrl.Analyzers;
 public sealed class RequiredAttributeAnalyzer : DiagnosticAnalyzer
 {
     private static readonly ImmutableArray<Rule> Rules = ImmutableArray.Create<Rule>(
-        new("DUB001", "DubUrl.Mapping.IDatabase", "DubUrl.Mapping.DatabaseAttribute"),
-        new("DUB002", "DubUrl.Mapping.BaseMapper", "DubUrl.Mapping.BaseMapperAttribute"),
-        new("DUB003", "DubUrl.Locating.OdbcDriver.BaseDriverLocator", "DubUrl.Locating.OdbcDriver.DriverAttribute"),
-        new("DUB004", "DubUrl.OleDb.BaseProviderLocator", "DubUrl.Locating.BaseLocatorAttribute")
+        new("DUB001", ("DubUrl.Mapping.IDatabase", "DubUrl.Mapping.DatabaseAttribute")),
+        new("DUB002", ("DubUrl.Mapping.BaseMapper", "DubUrl.Mapping.BaseMapperAttribute")),
+        new("DUB003",
+            ("DubUrl.Provider.Odbc.Drivers.Discovery.BaseDriverLocator", "DubUrl.Provider.Odbc.Drivers.Discovery.DriverAttribute"),
+            ("DubUrl.Locating.OdbcDriver.BaseDriverLocator", "DubUrl.Locating.OdbcDriver.DriverAttribute")),
+        new("DUB004", ("DubUrl.OleDb.BaseProviderLocator", "DubUrl.Locating.BaseLocatorAttribute"))
     );
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
@@ -25,12 +27,15 @@ public sealed class RequiredAttributeAnalyzer : DiagnosticAnalyzer
         {
             foreach (var rule in Rules)
             {
-                var target = start.Compilation.GetTypeByMetadataName(rule.TargetName);
-                var attribute = start.Compilation.GetTypeByMetadataName(rule.AttributeName);
-                if (target is null || attribute is null)
-                    continue;
+                foreach (var (targetName, attributeName) in rule.Contracts)
+                {
+                    var target = start.Compilation.GetTypeByMetadataName(targetName);
+                    var attribute = start.Compilation.GetTypeByMetadataName(attributeName);
+                    if (target is null || attribute is null)
+                        continue;
 
-                start.RegisterSymbolAction(symbol => Analyze(symbol, rule.Descriptor, target, attribute), SymbolKind.NamedType);
+                    start.RegisterSymbolAction(symbol => Analyze(symbol, rule.Descriptor, target, attribute), SymbolKind.NamedType);
+                }
             }
         });
     }
@@ -74,17 +79,15 @@ public sealed class RequiredAttributeAnalyzer : DiagnosticAnalyzer
 
     private sealed class Rule
     {
-        public Rule(string id, string targetName, string attributeName)
+        public Rule(string id, params (string TargetName, string AttributeName)[] contracts)
         {
-            TargetName = targetName;
-            AttributeName = attributeName;
+            Contracts = contracts;
             Descriptor = new DiagnosticDescriptor(id, "Required DubUrl attribute is missing",
                 "Class '{0}' must declare an attribute derived from '{1}'",
                 "DubUrl", DiagnosticSeverity.Warning, isEnabledByDefault: true);
         }
 
-        public string TargetName { get; }
-        public string AttributeName { get; }
+        public (string TargetName, string AttributeName)[] Contracts { get; }
         public DiagnosticDescriptor Descriptor { get; }
     }
 }
