@@ -12,6 +12,7 @@ permissions:
   contents: read
 env:
   CORE_UNIT_TEST_PROJECTS: |
+    DubUrl.Analyzers.Testing/DubUrl.Analyzers.Testing.csproj
     DubUrl.Core.Testing/DubUrl.Core.Testing.csproj
     DubUrl.Parser.Testing/DubUrl.Parser.Testing.csproj
     DubUrl.OleDb.Testing/DubUrl.OleDb.Testing.csproj
@@ -139,9 +140,10 @@ jobs:
       with:
         dotnet-version: ${{ matrix.sdk }}
     - name: Restore
-      run: dotnet restore DubUrlCi.slnf -p:TargetFramework=${{ matrix.framework }}
+      run: dotnet restore DubUrlCi.slnf -p:TargetFrameworks=${{ matrix.framework }}
     - name: Build
-      run: dotnet build DubUrlCi.slnf --configuration Release --framework ${{ matrix.framework }} --no-restore --nologo -p:Version=${{ needs.version.outputs.semver }} -p:ContinuousIntegrationBuild=true
+      # Scope the multi-targeted libraries without forcing their framework on the analyzer project.
+      run: dotnet build DubUrlCi.slnf --configuration Release -p:TargetFrameworks=${{ matrix.framework }} --no-restore --nologo -p:Version=${{ needs.version.outputs.semver }} -p:ContinuousIntegrationBuild=true
     - name: Test
       shell: pwsh
       run: |
@@ -205,6 +207,7 @@ jobs:
       shell: pwsh
       run: |
         $projects = @(
+          'DubUrl.Analyzers/DubUrl.Analyzers.csproj'
           'DubUrl.Core/DubUrl.Core.csproj'
           'DubUrl.OleDb/DubUrl.OleDb.csproj'
           'DubUrl.Extensions/DubUrl.Extensions.csproj'
