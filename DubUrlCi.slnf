@@ -2,6 +2,8 @@
   "solution": {
     "path": "DubUrl.sln",
     "projects": [
+      "DubUrl.Analyzers\\DubUrl.Analyzers.csproj",
+      "DubUrl.Analyzers.Testing\\DubUrl.Analyzers.Testing.csproj",
       "DubUrl.Adomd.Testing\\DubUrl.Adomd.Testing.csproj",
       "DubUrl.Adomd\\DubUrl.Adomd.csproj",
       "connectors\\Catalog\\ConnectorCatalog.Build.csproj",

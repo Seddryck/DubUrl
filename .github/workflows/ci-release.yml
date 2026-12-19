@@ -12,6 +12,7 @@ permissions:
   contents: read
 env:
   CORE_UNIT_TEST_PROJECTS: |
+    DubUrl.Analyzers.Testing/DubUrl.Analyzers.Testing.csproj
     DubUrl.Core.Testing/DubUrl.Core.Testing.csproj
     DubUrl.Parser.Testing/DubUrl.Parser.Testing.csproj
     DubUrl.OleDb.Testing/DubUrl.OleDb.Testing.csproj
@@ -205,6 +206,7 @@ jobs:
       shell: pwsh
       run: |
         $projects = @(
+          'DubUrl.Analyzers/DubUrl.Analyzers.csproj'
           'DubUrl.Core/DubUrl.Core.csproj'
           'DubUrl.OleDb/DubUrl.OleDb.csproj'
           'DubUrl.Extensions/DubUrl.Extensions.csproj'

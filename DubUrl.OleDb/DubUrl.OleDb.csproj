@@ -37,4 +37,7 @@
 		<Description>DubUrl provides a standardized URL-style mechanism for providing database connection information and opening a DbConnection in the .NET ecosystem</Description>
 	</PropertyGroup>
 	
+  <ItemGroup>
+    <ProjectReference Include="../DubUrl.Analyzers/DubUrl.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
 </Project>
