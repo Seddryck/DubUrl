@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using DubUrl.MicroOrm;
 using NUnit.Framework;
 
-namespace DubUrl.Core.Testing.MicroOrm;
+namespace DubUrl.MicroOrm.Testing;
 
 public class ReflectionCacheTest
 {

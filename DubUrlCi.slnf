@@ -18,7 +18,9 @@
       "DubUrl.Adbc.Testing\\DubUrl.Adbc.Testing.csproj",
       "DubUrl.Querying\\DubUrl.Querying.csproj",
       "DubUrl.MicroOrm\\DubUrl.MicroOrm.csproj",
-      "DubUrl.Compatibility\\DubUrl.Compatibility.csproj"
+      "DubUrl.Compatibility\\DubUrl.Compatibility.csproj",
+      "DubUrl.Querying.Testing\\DubUrl.Querying.Testing.csproj",
+      "DubUrl.MicroOrm.Testing\\DubUrl.MicroOrm.Testing.csproj"
     ]
   }
 }

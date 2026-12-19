@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../DubUrl.Querying/DubUrl.Querying.csproj" />
-    <InternalsVisibleTo Include="DubUrl.Core.Testing" />
+    <InternalsVisibleTo Include="DubUrl.MicroOrm.Testing" />
   </ItemGroup>
 </Project>

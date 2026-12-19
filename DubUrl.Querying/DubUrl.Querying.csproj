@@ -2,7 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../DubUrl.Core/DubUrl.Core.csproj" />
     <PackageReference Include="Didot.Core" Version="0.34.0" />
-    <InternalsVisibleTo Include="DubUrl.Core.Testing" />
+    <InternalsVisibleTo Include="DubUrl.Querying.Testing" />
     <InternalsVisibleTo Include="DubUrl.Adbc" />
     <InternalsVisibleTo Include="DubUrl.MicroOrm" />
     <InternalsVisibleTo Include="DubUrl.Application" />

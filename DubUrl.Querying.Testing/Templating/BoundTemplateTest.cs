@@ -17,7 +17,7 @@ using Npgsql;
 using NUnit.Framework;
 using Oracle.ManagedDataAccess.Client;
 
-namespace DubUrl.Core.Testing.Querying.Templating;
+namespace DubUrl.Querying.Testing.Templating;
 
 public class BoundTemplateTest
 {

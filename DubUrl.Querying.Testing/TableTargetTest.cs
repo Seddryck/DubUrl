@@ -10,7 +10,7 @@ using Moq;
 using NUnit.Framework;
 using System.Data.Common;
 
-namespace DubUrl.Core.Testing;
+namespace DubUrl.Querying.Testing;
 
 public partial class TableTargetTest
 {

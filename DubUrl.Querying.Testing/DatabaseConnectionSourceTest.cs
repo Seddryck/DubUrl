@@ -1,3 +1,4 @@
+using DubUrl.Testing;
 using DubUrl.Querying;
 using DubUrl.Querying.Reading;
 using Moq;
@@ -6,7 +7,7 @@ using NUnit.Framework;
 using System.Data;
 using System.Data.Common;
 
-namespace DubUrl.Core.Testing;
+namespace DubUrl.Querying.Testing;
 
 public class DatabaseConnectionSourceTest
 {
@@ -33,7 +34,7 @@ public class DatabaseConnectionSourceTest
     [TestCase(true)]
     public async Task DerivedDatabase_DisposalCallsMatchingHookAndPreservesBorrowedSource(bool asynchronous)
     {
-        await using var source = ConnectionSourceTest.CreateUrl(() => new ConnectionSourceTest.TestConnection()).Create();
+        await using var source = ConnectionSourceFixture.CreateUrl(() => new ConnectionSourceFixture.TestConnection()).Create();
         var database = new DerivedDatabase(source);
         if (asynchronous) await database.DisposeAsync();
         else database.Dispose();
@@ -46,7 +47,6 @@ public class DatabaseConnectionSourceTest
     [TestCase("factory")]
     [TestCase("connection")]
     [TestCase("factory-with-provisioners")]
-    [TestCase("micro-orm")]
     public void ExistingConstructors_KeepProviderManagedBehaviorForDuckDb(string constructor)
     {
         DbProviderFactories.RegisterFactory("DuckDB.NET.Data", DuckDB.NET.Data.DuckDBClientFactory.Instance);
@@ -58,7 +58,7 @@ public class DatabaseConnectionSourceTest
             "factory" => new DatabaseUrl(factory, url),
             "connection" => new DatabaseUrl(factory.Instantiate(url), new(), NullQueryLogger.Instance),
             "factory-with-provisioners" => new DatabaseUrl(factory, new(), url),
-            _ => new DubUrl.MicroOrm.DatabaseUrl(factory.Instantiate(url), new(), new DubUrl.MicroOrm.ReflectionCache(), NullQueryLogger.Instance)
+            _ => throw new ArgumentOutOfRangeException(nameof(constructor))
         };
 
         using (database.ExecuteReader("CREATE TABLE connection_default_test (value INTEGER)")) { }
@@ -82,7 +82,7 @@ public class DatabaseConnectionSourceTest
     public async Task ConfirmedTimeout_DuringExecution_PreservesProviderExceptionAndReleasesLease()
     {
         var providerError = new Npgsql.NpgsqlException("Driver timeout", new TimeoutException());
-        using var rig = new Rig { ExecuteError = providerError };
+        using var rig = new QueryConnectionRig { ExecuteError = providerError };
         await using var database = rig.Database();
 
         Assert.That(Assert.Throws<DubUrlCommandTimeoutException>(() => database.ReadScalar("SELECT 42"))!.InnerException,
@@ -108,7 +108,7 @@ public class DatabaseConnectionSourceTest
     public async Task ConfirmedTimeout_WhileReading_PreservesProviderException(bool nextResult)
     {
         var providerError = new Npgsql.NpgsqlException("Driver timeout", new TimeoutException());
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         await using var database = rig.Database();
 
         using (var reader = database.ExecuteReader("SELECT 42"))
@@ -139,7 +139,7 @@ public class DatabaseConnectionSourceTest
     public async Task TimeoutShapedConnectionErrorAndAmbiguousCommandErrors_PropagateUnwrapped()
     {
         var providerError = new Npgsql.NpgsqlException("Open timeout", new TimeoutException());
-        using var rig = new Rig { OpenError = providerError };
+        using var rig = new QueryConnectionRig { OpenError = providerError };
         await using var database = rig.Database();
         Assert.That(Assert.Throws<Npgsql.NpgsqlException>(() => database.ReadScalar("SELECT 42")), Is.SameAs(providerError));
 
@@ -161,93 +161,10 @@ public class DatabaseConnectionSourceTest
         Assert.That(CommandTimeoutTranslation.IsMatch(providerError), Is.EqualTo(expected));
     }
 
-    private sealed class Rig : IDisposable
-    {
-        public readonly Mock<DbConnection> Connection = new();
-        public readonly List<Mock<DbCommand>> Commands = [];
-        public readonly List<Mock<DbDataReader>> Readers = [];
-        public readonly Mock<CommandProvisionerFactory> Provisioners = new();
-        public readonly ConnectionSource Source;
-        public bool FailCreate, FailProvision, FailExecute, FailRead, FailMap;
-        public Exception? OpenError, ExecuteError, ReadError;
-        public int Rows = 2;
-        public int Opens;
-
-        public Rig(ConnectionReuseMode mode = ConnectionReuseMode.RetainedExclusive)
-        {
-            var state = ConnectionState.Closed;
-            Connection.SetupGet(c => c.State).Returns(() => state);
-            void Open()
-            {
-                if (OpenError is not null) throw OpenError;
-                state = ConnectionState.Open;
-                Opens++;
-            }
-            Connection.Setup(c => c.Open()).Callback(Open);
-            Connection.Setup(c => c.OpenAsync(It.IsAny<CancellationToken>())).Callback(Open).Returns(Task.CompletedTask);
-            Connection.Setup(c => c.DisposeAsync()).Returns(ValueTask.CompletedTask);
-            Connection.Protected().Setup<DbCommand>("CreateDbCommand").Returns(() =>
-            {
-                if (FailCreate) throw new InvalidOperationException("Create failed.");
-                var command = new Mock<DbCommand>();
-                command.SetupGet(c => c.CommandText).Returns("SELECT 42");
-                object Scalar()
-                {
-                    if (ExecuteError is not null) throw ExecuteError;
-                    return FailExecute ? throw new InvalidOperationException() : 42;
-                }
-                command.Setup(c => c.ExecuteScalar()).Returns(Scalar);
-                command.Setup(c => c.ExecuteNonQuery()).Returns(() => (int)Scalar());
-                command.Setup(c => c.ExecuteScalarAsync(It.IsAny<CancellationToken>())).Returns(() =>
-                    Task.FromResult<object?>(Scalar()));
-                command.Setup(c => c.DisposeAsync()).Returns(ValueTask.CompletedTask);
-                command.Protected().Setup<DbDataReader>("ExecuteDbDataReader", ItExpr.IsAny<CommandBehavior>()).Returns(CreateReader);
-                command.Protected().Setup<Task<DbDataReader>>("ExecuteDbDataReaderAsync", ItExpr.IsAny<CommandBehavior>(), ItExpr.IsAny<CancellationToken>())
-                    .Returns(() => Task.FromResult(CreateReader()));
-                Commands.Add(command);
-                return command.Object;
-            });
-            Provisioners.Setup(p => p.Instantiate(It.IsAny<ICommandProvider>(), It.IsAny<ConnectionUrl>()))
-                .Returns(() => FailProvision ? throw new InvalidOperationException("Provision failed.") : []);
-            Source = ConnectionSourceTest.CreateUrl(() => Connection.Object).Create(new() { ReuseMode = mode });
-        }
-
-        private DbDataReader CreateReader()
-        {
-            if (ExecuteError is not null) throw ExecuteError;
-            if (FailExecute) throw new InvalidOperationException("Execute failed.");
-            var reader = new Mock<DbDataReader>();
-            int reads = 0;
-            bool Read()
-            {
-                if (ReadError is not null) throw ReadError;
-                return FailRead ? throw new InvalidOperationException("Read failed.") : reads++ < Rows;
-            }
-            reader.Setup(r => r.Read()).Returns(Read);
-            reader.Setup(r => r.ReadAsync(It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(Read()));
-            reader.Setup(r => r.NextResult()).Returns(Read);
-            reader.Setup(r => r.NextResultAsync(It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(Read()));
-            reader.SetupGet(r => r.FieldCount).Returns(1);
-            reader.Setup(r => r.GetName(0)).Returns("Value");
-            reader.Setup(r => r.GetValue(0)).Returns(() => FailMap ? throw new InvalidOperationException("Map failed.") : 42);
-            reader.Setup(r => r.GetFieldType(0)).Returns(typeof(int));
-            reader.Setup(r => r["Value"]).Returns(42);
-            reader.Setup(r => r.DisposeAsync()).Returns(ValueTask.CompletedTask);
-            Readers.Add(reader);
-            return reader.Object;
-        }
-
-        public DatabaseUrl Database() => new(Source, Provisioners.Object, NullQueryLogger.Instance);
-        public DubUrl.MicroOrm.DatabaseUrl MicroOrm() => new(Source, Provisioners.Object, new DubUrl.MicroOrm.ReflectionCache(), NullQueryLogger.Instance);
-        public void Dispose() => Source.Dispose();
-    }
-
-    public sealed class Row { public int Value { get; set; } }
-
     [Test]
     public async Task SequentialQueries_BorrowSourceAndRetainConnection()
     {
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         using (var database = rig.Database())
         {
             Assert.That(database.ReadScalar<int>("SELECT 42"), Is.EqualTo(42));
@@ -262,7 +179,7 @@ public class DatabaseConnectionSourceTest
     [Test]
     public void DisposedBorrower_RejectsUseWithoutDisposingSharedSource()
     {
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         var database = rig.Database();
         var lazy = database.ReadMultiple("SELECT 42");
         database.Dispose();
@@ -276,7 +193,7 @@ public class DatabaseConnectionSourceTest
     [Test]
     public void LazyEnumeration_AcquiresOnMoveNextAndReleasesOnEarlyDispose()
     {
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         using var database = rig.Database();
         var enumerable = database.ReadMultiple("SELECT 42");
         Assert.That(rig.Opens, Is.Zero);
@@ -290,7 +207,7 @@ public class DatabaseConnectionSourceTest
     [Test]
     public async Task RawReader_KeepsLeaseUntilClose_AndReleasesExactlyOnce()
     {
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         using var database = rig.Database();
         var reader = await database.ExecuteReaderAsync("SELECT 42");
         var waiting = rig.Source.AcquireAsync().AsTask();
@@ -311,7 +228,7 @@ public class DatabaseConnectionSourceTest
     [TestCase("map")]
     public async Task FailedQuery_ReleasesLeaseForNextQuery(string failure)
     {
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         using var database = rig.Database();
         rig.FailCreate = failure == "create";
         rig.FailProvision = failure == "provision";
@@ -330,24 +247,11 @@ public class DatabaseConnectionSourceTest
     [TestCase(2)]
     public void SingleResult_PreservesCardinalityAndReleasesLease(int rows)
     {
-        using var rig = new Rig { Rows = rows };
+        using var rig = new QueryConnectionRig { Rows = rows };
         using var database = rig.Database();
         if (rows == 2) Assert.Throws<InvalidOperationException>(() => database.ReadSingle("SELECT 42"));
         else Assert.That(database.ReadSingle("SELECT 42") is null, Is.EqualTo(rows == 0));
         using var lease = rig.Source.Acquire();
-    }
-
-    [Test]
-    public async Task MicroOrm_SyncAndAsyncStreamingReleaseLeasesOnEarlyExit()
-    {
-        using var rig = new Rig();
-        using var database = rig.MicroOrm();
-        foreach (var _ in database.ReadMultiple<Row>("SELECT 42")) break;
-        await foreach (var _ in database.ReadMultipleAsync<Row>("SELECT 42")) break;
-        Assert.That(rig.Opens, Is.EqualTo(1));
-        await using var lease = await rig.Source.AcquireAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        rig.Readers[0].Protected().Verify("Dispose", Times.Once(), ItExpr.IsAny<bool>());
-        rig.Readers[1].Verify(r => r.DisposeAsync(), Times.Once);
     }
 
     [TestCase("42601", typeof(DubUrlSqlSyntaxException))]
@@ -359,7 +263,7 @@ public class DatabaseConnectionSourceTest
     public void StructuredSqlState_ClassifiesScalarFailuresOrPreservesOriginal(string state, Type expectedType)
     {
         var original = new Npgsql.PostgresException("The message does not determine classification.", "ERROR", "ERROR", state);
-        using var rig = new Rig { ExecuteError = original };
+        using var rig = new QueryConnectionRig { ExecuteError = original };
         using var database = rig.Database();
 
         var thrown = Assert.Catch(() => database.ReadScalar("SELECT 42"));
@@ -372,7 +276,7 @@ public class DatabaseConnectionSourceTest
     public async Task StructuredFailure_IsTranslatedDuringAsyncExecutionAndResultConsumption()
     {
         var original = new Npgsql.PostgresException("Provider diagnostic.", "ERROR", "ERROR", "42P01");
-        using var rig = new Rig { ExecuteError = original };
+        using var rig = new QueryConnectionRig { ExecuteError = original };
         await using var database = rig.Database();
 
         var scalar = await Assert.ThrowsAsync<DubUrlTableNotFoundException>(() => database.ReadScalarAsync("SELECT 42"));
@@ -399,7 +303,7 @@ public class DatabaseConnectionSourceTest
     public void SnowflakeVendorCode_ClassifiesOnlySpecificDiagnostics(int code, Type expectedType)
     {
         var original = new Snowflake.Data.Client.SnowflakeDbException("42000", code, "Provider diagnostic.", "query");
-        using var rig = new Rig { ExecuteError = original };
+        using var rig = new QueryConnectionRig { ExecuteError = original };
         using var database = rig.Database();
 
         var thrown = Assert.Catch(() => database.ReadScalar("SELECT 42"));
@@ -410,7 +314,7 @@ public class DatabaseConnectionSourceTest
     [Test]
     public void UnknownProviderAndNonSqlFailures_PreserveOriginalException()
     {
-        using var rig = new Rig();
+        using var rig = new QueryConnectionRig();
         using var database = rig.Database();
 
         foreach (var error in new Exception[]

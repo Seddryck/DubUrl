@@ -13,7 +13,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace DubUrl.Core.Testing.Querying.Reading;
+namespace DubUrl.Querying.Testing.Reading;
 
 public class EmbeddedTemplateCommandTest
 {

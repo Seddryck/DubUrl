@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace DubUrl.Core.Testing.Querying.Templating;
+namespace DubUrl.Querying.Testing.Templating;
 
 public class DidotEngineTest
 {

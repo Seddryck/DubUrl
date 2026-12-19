@@ -10,7 +10,7 @@ using DubUrl.Querying;
 using NUnit.Framework;
 using DubUrl.Mapping;
 
-namespace DubUrl.Core.Testing.MicroOrm;
+namespace DubUrl.MicroOrm.Testing;
 
 public class DatabaseUrlFactoryTest
 {

@@ -1,6 +1,6 @@
+using DubUrl.Testing;
 using System.Data;
 using System.Data.Common;
-using System.Reflection;
 using DubUrl.Querying;
 using DubUrl.Querying.Dialects;
 using DubUrl.Querying.Dialects.Renderers;
@@ -11,7 +11,7 @@ using Microsoft.Data.SqlClient;
 using Moq;
 using NUnit.Framework;
 
-namespace DubUrl.Core.Testing.Querying.Templating;
+namespace DubUrl.Querying.Testing.Templating;
 
 public class TypedTemplateTest
 {
@@ -150,7 +150,6 @@ public class TypedTemplateTest
         Assert.That(template.RenderCommand(database, new Inputs("Customer", 31)).Parameters.Single().Value, Is.EqualTo(31));
     }
 
-    public sealed class Row { public int Value { get; set; } }
     private static readonly Sql<Values> Query = new("SELECT CAST($Value; format=\"parameter\"$ AS INTEGER) AS Value");
 
     [Test]
@@ -189,24 +188,6 @@ public class TypedTemplateTest
         await using var asyncReader = await asyncDatabase.ExecuteReaderAsync(Query, input);
         Assert.That(await asyncReader.ReadAsync(), Is.True);
         Assert.That(asyncReader.GetInt32(0), Is.EqualTo(42));
-    }
-
-    [Test]
-    public async Task Execute_AllMicroOrmQueryVariants_MapRows()
-    {
-        await using var source = new ConnectionSourceUrl("duckdb://memory").Create();
-        await using var database = new DubUrl.MicroOrm.DatabaseUrl(source);
-        var input = new Values(42);
-        Assert.That(database.ReadSingle<Row, Values>(Query, input)!.Value, Is.EqualTo(42));
-        Assert.That(database.ReadSingleNonNull<Row, Values>(Query, input)!.Value, Is.EqualTo(42));
-        Assert.That(database.ReadFirst<Row, Values>(Query, input)!.Value, Is.EqualTo(42));
-        Assert.That(database.ReadFirstNonNull<Row, Values>(Query, input).Value, Is.EqualTo(42));
-        Assert.That(database.ReadMultiple<Row, Values>(Query, input).Single().Value, Is.EqualTo(42));
-        Assert.That((await database.ReadSingleAsync<Row, Values>(Query, input))!.Value, Is.EqualTo(42));
-        Assert.That((await database.ReadSingleNonNullAsync<Row, Values>(Query, input)).Value, Is.EqualTo(42));
-        Assert.That((await database.ReadFirstAsync<Row, Values>(Query, input))!.Value, Is.EqualTo(42));
-        Assert.That((await database.ReadFirstNonNullAsync<Row, Values>(Query, input)).Value, Is.EqualTo(42));
-        await foreach (var row in database.ReadMultipleAsync<Row, Values>(Query, input)) Assert.That(row.Value, Is.EqualTo(42));
     }
 
     private sealed record OptionalNumber(Optional<int?> Value);
@@ -288,19 +269,8 @@ public class TypedTemplateTest
     [TestCase(typeof(DatabaseUrl))]
     [TestCase(typeof(IDatabaseUrl))]
     [TestCase(typeof(IAsyncDatabaseUrl))]
-    [TestCase(typeof(DubUrl.MicroOrm.DatabaseUrl))]
     public void ApiCoverage_EveryCommandProviderQueryHasTypedOverload(Type type)
     {
-        var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance);
-        var queries = methods.Where(m => m.GetParameters().FirstOrDefault()?.ParameterType == typeof(ICommandProvider));
-        foreach (var method in queries)
-        {
-            var arity = method.GetGenericArguments().Length;
-            Assert.That(methods.Any(candidate => candidate.Name == method.Name
-                && candidate.GetGenericArguments().Length == arity + 1
-                && candidate.GetParameters().FirstOrDefault()?.ParameterType.IsGenericType == true
-                && candidate.GetParameters()[0].ParameterType.GetGenericTypeDefinition() == typeof(TypedCommandTemplate<>)),
-                Is.True, $"Missing typed overload for {type.Name}.{method}");
-        }
+        TypedTemplateApiAssertions.HasTypedOverloads(type);
     }
 }

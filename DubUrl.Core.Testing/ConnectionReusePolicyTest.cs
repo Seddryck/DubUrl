@@ -1,3 +1,4 @@
+using DubUrl.Testing;
 using DubUrl.Mapping;
 using DubUrl.Parsing;
 using DubUrl.Querying.Dialects;
@@ -52,7 +53,7 @@ public class ConnectionReusePolicyTest
     public void ExplicitMode_SkipsRegisteredPolicies(ConnectionReuseMode mode)
     {
         var policy = new Policy(ConnectionReuseMode.RetainedExclusive);
-        using var source = ConnectionSourceTest.CreateUrl(() => new ConnectionSourceTest.TestConnection()).Create(
+        using var source = ConnectionSourceFixture.CreateUrl(() => new ConnectionSourceFixture.TestConnection()).Create(
             new() { ReuseMode = mode, PolicyResolvers = [policy] });
         Assert.That(policy.Calls, Is.Zero);
         Assert.That(source.ReuseMode, Is.EqualTo(mode));
@@ -63,7 +64,7 @@ public class ConnectionReusePolicyTest
     public async Task RegisteredRetentionPolicy_OverridesBuiltInAndIsEvaluatedOnce()
     {
         var policy = new Policy(ConnectionReuseMode.RetainedExclusive);
-        using var source = ConnectionSourceTest.CreateUrl(() => new ConnectionSourceTest.TestConnection()).Create(
+        using var source = ConnectionSourceFixture.CreateUrl(() => new ConnectionSourceFixture.TestConnection()).Create(
             new() { PolicyResolvers = [new Policy(null), policy] });
         DbConnection connection;
         using (var first = source.Acquire()) connection = first.Connection;
@@ -88,7 +89,7 @@ public class ConnectionReusePolicyTest
     public async Task UnknownProvider_FallsBackToIndependentLeasesWithoutProbing()
     {
         var creates = 0;
-        await using var source = ConnectionSourceTest.CreateUrl(() => { creates++; return new ConnectionSourceTest.TestConnection(); }).Create();
+        await using var source = ConnectionSourceFixture.CreateUrl(() => { creates++; return new ConnectionSourceFixture.TestConnection(); }).Create();
         Assert.That(creates, Is.Zero);
         DbConnection connection;
         using (var first = source.Acquire()) connection = first.Connection;
@@ -144,7 +145,7 @@ public class ConnectionReusePolicyTest
     [Test]
     public void ResolverMustReturnConcreteMode()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => ConnectionSourceTest.CreateUrl(() => new ConnectionSourceTest.TestConnection())
+        Assert.Throws<ArgumentOutOfRangeException>(() => ConnectionSourceFixture.CreateUrl(() => new ConnectionSourceFixture.TestConnection())
             .Create(new() { ReuseMode = ConnectionReuseMode.Auto, PolicyResolvers = [new Policy(ConnectionReuseMode.Auto)] }));
     }
 

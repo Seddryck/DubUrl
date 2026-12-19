@@ -16,7 +16,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace DubUrl.Core.Testing.Querying.Reading;
+namespace DubUrl.Querying.Testing.Reading;
 
 public class EmbeddedResourceManagerTest
 {
@@ -57,7 +57,9 @@ public class EmbeddedResourceManagerTest
     public void GetAllResourceNames_ListOfResources_BestMatch(string[] candidates, bool expected = true)
     {
         var resourceManager = new FakeEmbeddedSqlFileResourceManager(candidates);
-        var resourceName = resourceManager.Any("QueryId", new TSqlDialect(new SqlLanguage(), ["mssql"], new AnsiRenderer(), [], TSqlTypeMapper.Instance, TSqlFunctionMapper.Instance), null);
+        var dialects = new DialectRegistryBuilder();
+        dialects.AddDialect<TSqlDialect>(["mssql"]);
+        var resourceName = resourceManager.Any("QueryId", dialects.Build().Get("mssql"), null);
         Assert.That(resourceName, Is.EqualTo(expected));
     }
 

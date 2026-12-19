@@ -6,13 +6,14 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using DubUrl.MicroOrm;
+using DubUrl.Testing;
 using DubUrl.Querying;
 using DubUrl.Querying.Reading;
 using Moq;
 using NUnit.Framework;
 using System.Reflection;
 
-namespace DubUrl.Core.Testing.MicroOrm;
+namespace DubUrl.MicroOrm.Testing;
 
 public class DatabaseUrlTest : DatabaseUrlUtilities
 {
@@ -25,14 +26,14 @@ public class DatabaseUrlTest : DatabaseUrlUtilities
 
     private IReflectionCache? ReflectionCache { get; set; }
 
-    protected override DatabaseUrl CreateDbUrl(ConnectionUrl connectionUrl, CommandProvisionerFactory cpf)
+    protected override DubUrl.DatabaseUrl CreateDbUrl(ConnectionUrl connectionUrl, CommandProvisionerFactory cpf)
     {
         if (ReflectionCache == null)
             throw new InvalidOperationException();
         return new DubUrl.MicroOrm.DatabaseUrl(connectionUrl, cpf, ReflectionCache, NullQueryLogger.Instance);
     }
 
-    protected override DatabaseUrl GetDatabaseUrl(Mock<IDataReader> dataReaderMock)
+    protected override DubUrl.DatabaseUrl GetDatabaseUrl(Mock<IDataReader> dataReaderMock)
         => throw new InvalidOperationException();
 
     protected DubUrl.MicroOrm.DatabaseUrl GetDatabaseUrl(Mock<IDataReader> dr, IReflectionCache reflectionCache)

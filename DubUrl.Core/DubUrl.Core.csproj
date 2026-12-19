@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="DubUrl.MicroOrm" />
     <ProjectReference Include="../DubUrl.Parser/DubUrl.Parser.csproj" />
     <InternalsVisibleTo Include="DubUrl.Core.Testing" />
+    <InternalsVisibleTo Include="DubUrl.Querying.Testing" />
     <InternalsVisibleTo Include="DubUrl.Application" />
     <InternalsVisibleTo Include="DubUrl.Adbc" />
   </ItemGroup>

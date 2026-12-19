@@ -1,3 +1,4 @@
+using DubUrl.Testing;
 using System.Data.Common;
 using System.Reflection;
 using DubUrl.Mapping;
@@ -181,7 +182,7 @@ public class OptionalConnectionOptionsTest
     [Test]
     public void ConnectionFailure_AfterOptionalConfigurationDisposesConnectionAndPropagates()
     {
-        var connection = new ConnectionSourceTest.TestConnection { FailOpen = true };
+        var connection = new ConnectionSourceFixture.TestConnection { FailOpen = true };
         var factory = new Mock<DbProviderFactory>();
         factory.Setup(x => x.CreateConnection()).Returns(connection);
         var target = Create(All, factory).WithOptional(options => options.WithApplicationName("Reporting"));

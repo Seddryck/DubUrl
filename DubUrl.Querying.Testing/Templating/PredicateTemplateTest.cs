@@ -6,7 +6,7 @@ using DubUrl.Querying.Templating;
 using Moq;
 using NUnit.Framework;
 
-namespace DubUrl.Core.Testing.Querying.Templating;
+namespace DubUrl.Querying.Testing.Templating;
 
 public class PredicateTemplateTest
 {

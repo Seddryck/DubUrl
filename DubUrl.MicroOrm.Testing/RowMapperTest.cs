@@ -1,11 +1,10 @@
 using System.Data.Common;
-using DubUrl.MicroOrm;
 using DubUrl.Querying;
 using NUnit.Framework;
 
-namespace DubUrl.Core.Testing;
+namespace DubUrl.MicroOrm.Testing;
 
-public class QuerySessionTest
+public class RowMapperTest
 {
     public sealed class Row
     {
@@ -17,11 +16,7 @@ public class QuerySessionTest
     {
         DbProviderFactories.RegisterFactory("DuckDB.NET.Data", DuckDB.NET.Data.DuckDBClientFactory.Instance);
         await using var source = new ConnectionSourceUrl("duckdb://memory").Create();
-        var session = new QuerySession(source);
-        var mapper = new RowMapper(session);
-
-        Assert.That(session.Scalar(CommandSpec.Sql("SELECT NULL")), Is.Null);
-        Assert.That(await session.ScalarAsync(CommandSpec.Sql("SELECT NULL")), Is.Null);
+        var mapper = new RowMapper(new QuerySession(source));
 
         var empty = CommandSpec.Sql("SELECT 1 AS Value WHERE false");
         Assert.That(mapper.First<Row>(empty), Is.Null);
@@ -37,9 +32,6 @@ public class QuerySessionTest
         var parameterized = CommandSpec.Sql("SELECT ? AS Value",
             new DubUrl.Querying.Parametrizing.DubUrlParameterInt("value", 42));
         Assert.That(mapper.Single<Row>(parameterized)!.Value, Is.EqualTo(42));
-        Assert.That(session.First(empty), Is.Null);
-        Assert.That(await session.SingleAsync(empty), Is.Null);
-        Assert.That(session.Many(empty), Is.Empty);
 
         var template = CommandSpec.Template("SELECT $value; format=\"parameter\"$ AS Value",
             new Dictionary<string, object?> { ["value"] = 42 });
