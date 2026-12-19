@@ -4,9 +4,41 @@ name: CI and release
   push:
     branches:
     - main
-  workflow_dispatch: null
+  workflow_dispatch:
+    inputs:
+      provider_qa:
+        description: Provider QA to run after the build and package validation.
+        type: choice
+        required: true
+        default: all
+        options:
+        - all
+        - cockroachdb
+        - cratedb
+        - db2
+        - drill
+        - duckdb
+        - firebirdsql
+        - mariadb
+        - msaccess
+        - msexcel
+        - mssqlserver
+        - mysql
+        - oracle-oledb
+        - oracle
+        - postgresql
+        - powerbidesktop
+        - questdb
+        - singlestore
+        - sqlite
+        - sqlserver-oledb
+        - ssasmultidim
+        - ssastabular
+        - text
+        - timescale
+        - trino
 concurrency:
-  group: ci-release-${{ github.event.pull_request.number || github.ref }}
+  group: ci-release-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}-{1}', github.ref, inputs.provider_qa) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
@@ -253,13 +285,44 @@ jobs:
         compression-level: 0
         retention-days: 1
         if-no-files-found: error
+    - name: Archive QA test binaries
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force .artifacts/qa-tests | Out-Null
+        $framework = '${{ matrix.framework }}'
+        tar -czf ".artifacts/qa-tests/core-tests-$framework.tar.gz" "DubUrl.Core.Testing/bin/Release/$framework"
+        if ($LASTEXITCODE) { throw 'Could not archive Core QA tests.' }
+        if ($framework -eq 'net10.0') {
+          tar -czf '.artifacts/qa-tests/adomd-tests-net10.0.tar.gz' 'DubUrl.Adomd.Testing/bin/Release/net10.0'
+          if ($LASTEXITCODE) { throw 'Could not archive ADOMD QA tests.' }
+        }
+    - name: Upload Core QA test binaries
+      uses: actions/upload-artifact@v7
+      with:
+        name: qa-core-tests-${{ matrix.framework }}-${{ needs.version.outputs.semver }}
+        path: .artifacts/qa-tests/core-tests-${{ matrix.framework }}.tar.gz
+        compression-level: 0
+        if-no-files-found: error
+    - name: Upload ADOMD QA test binaries
+      if: matrix.framework == 'net10.0'
+      uses: actions/upload-artifact@v7
+      with:
+        name: qa-adomd-tests-net10.0-${{ needs.version.outputs.semver }}
+        path: .artifacts/qa-tests/adomd-tests-net10.0.tar.gz
+        compression-level: 0
+        if-no-files-found: error
   coverage-threshold:
     name: Coverage threshold
     needs:
     - build
     - linux-tests
+    # This required check must fail if a build or unit test job fails.
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+    - name: Require successful builds and unit tests
+      if: needs.build.result != 'success' || needs.linux-tests.result != 'success'
+      run: exit 1
     - name: Download coverage reports
       uses: actions/download-artifact@v7
       with:
@@ -385,8 +448,13 @@ jobs:
     needs:
     - version
     - package
+    # A skipped or failed package matrix must never satisfy this required check.
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
+    - name: Require all packages to succeed
+      if: needs.version.result != 'success' || needs.package.result != 'success'
+      run: exit 1
     - name: Check out repository
       uses: actions/checkout@v7
     - name: Download NuGet packages
@@ -398,6 +466,1282 @@ jobs:
     - name: Validate release artifacts
       shell: pwsh
       run: ./.github/scripts/Validate-ReleaseArtifacts.ps1 -Version '${{ needs.version.outputs.semver }}' -NuGetDirectory './.artifacts/nuget'
+  qa-cockroachdb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'cockroachdb'))
+    name: CockroachDB QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/CockRoach/deploy-cockroach-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-cockroachdb-results-${{ github.sha }}
+          path: .test-results/cockroachdb
+          if-no-files-found: error
+
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-cockroachdb-bundle-${{ github.sha }}
+          path: Providers/PostgreSql/DubUrl.Provider.CockroachDb.QA/bin/qa/cockroachdb/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-cratedb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'cratedb'))
+    name: CrateDB QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/CrateDB/deploy-cratedb-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-cratedb-results-${{ github.sha }}
+          path: .test-results/cratedb
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-cratedb-bundle-${{ github.sha }}
+          path: Providers/PostgreSql/DubUrl.Provider.CrateDb.QA/bin/qa/cratedb/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-db2:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'db2'))
+    name: Db2 QA (${{ matrix.framework }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Validate live-test result guards
+        if: matrix.framework == 'net10.0'
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Test-QaResults.ps1
+      - name: Install IBM CLI runtime prerequisites
+        run: sudo apt-get update && sudo apt-get install -y libxml2 libpam0g libaio1t64
+      - name: Verify Docker Compose
+        run: docker compose version
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Db2/deploy-db2-test-env.ps1 -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-db2-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/db2/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-db2-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/Db2/DubUrl.Provider.Db2.QA/bin/qa/db2/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-drill:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'drill'))
+    name: Apache Drill QA
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: ae88d434ef1cf69331b14a20f77dcb28018f6d9e
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Drill/deploy-drill-test-env.ps1 -force -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-drill-results-${{ github.sha }}', path: '.test-results/drill', if-no-files-found: error }
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-drill-bundle-${{ github.sha }}', path: 'Providers/Drill/DubUrl.Provider.Drill.QA/bin/qa/drill/*/**', include-hidden-files: true, if-no-files-found: error }
+
+  qa-duckdb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'duckdb'))
+    name: DuckDB QA
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/DuckDB/deploy-duckdb-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-duckdb-results-${{ github.sha }}
+          path: .test-results/duckdb
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-duckdb-bundle-${{ github.sha }}
+          path: Providers/DuckDb/DubUrl.Provider.DuckDb.QA/bin/qa/duckdb/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-firebirdsql:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'firebirdsql'))
+    name: FirebirdSQL QA
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/FirebirdSQL/deploy-firebirdsql-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-firebirdsql-results-${{ github.sha }}
+          path: .test-results/firebirdsql
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-firebirdsql-bundle-${{ github.sha }}
+          path: Providers/FirebirdSql/DubUrl.Provider.FirebirdSql.QA/bin/qa/firebirdsql/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-mariadb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mariadb'))
+    name: MariaDb QA (${{ matrix.framework }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Verify Docker Compose
+        run: docker compose version
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/MariaDb/deploy-mariadb-test-env.ps1 -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-mariadb-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/mariadb/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-mariadb-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/MySql/DubUrl.Provider.MariaDb.QA/bin/qa/mariadb/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-msaccess:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'msaccess'))
+    name: Microsoft Access QA
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/MsAccess/deploy-msaccess-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msaccess-results-${{ github.sha }}
+          path: .test-results/msaccess
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msaccess-bundle-${{ github.sha }}
+          path: Providers/Access/DubUrl.Provider.MsAccess.QA/bin/qa/msaccess/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-msexcel:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'msexcel'))
+    name: Microsoft Excel QA
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/MsExcel/deploy-msexcel-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msexcel-results-${{ github.sha }}
+          path: .test-results/msexcel
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msexcel-bundle-${{ github.sha }}
+          path: Providers/Excel/DubUrl.Provider.MsExcel.QA/bin/qa/msexcel/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-mssqlserver:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mssqlserver'))
+    name: SQL Server QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Download validated Core test binaries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: qa-core-tests-*-${{ needs.version.outputs.semver }}
+          path: .qa-core/.artifacts/qa-tests
+          merge-multiple: true
+      - name: Install SQL Server ODBC driver
+        shell: bash
+        run: |
+          curl --proto '=https' --proto-redir '=https' -fsSLO https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb
+          sudo env DEBIAN_FRONTEND=noninteractive dpkg --force-confnew --force-confmiss -i packages-microsoft-prod.deb
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/MsSqlServer/deploy-mssqlserver-test-env.ps1 -force -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Run live Core batch test
+        shell: pwsh
+        run: >-
+          ./.qa-core/.github/scripts/Invoke-ProviderBatchQa.ps1
+          -Provider mssqlserver
+          -Frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-mssqlserver-results-${{ github.sha }}', path: '.test-results/mssqlserver', if-no-files-found: error }
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-mssqlserver-bundle-${{ github.sha }}', path: 'Providers/SqlServer/DubUrl.Provider.MsSqlServer.QA/bin/qa/mssqlserver/*/**', include-hidden-files: true, if-no-files-found: error }
+
+  qa-mysql:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mysql'))
+    name: MySQL QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Download validated Core test binaries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: qa-core-tests-*-${{ needs.version.outputs.semver }}
+          path: .qa-core/.artifacts/qa-tests
+          merge-multiple: true
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/Mysql/deploy-mysql-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Run live Core batch test
+        shell: pwsh
+        run: >-
+          ./.qa-core/.github/scripts/Invoke-ProviderBatchQa.ps1
+          -Provider mysql
+          -Frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-mysql-results-${{ github.sha }}
+          path: .test-results/mysql
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-mysql-bundle-${{ github.sha }}
+          path: Providers/MySql/DubUrl.Provider.MySql.QA/bin/qa/mysql/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-oracle-oledb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'oracle-oledb'))
+    name: oracle OLE DB QA (${{ matrix.framework }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run Windows OLE DB QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Oracle/deploy-oracle-oledb-test-env.ps1 -installPrerequisites -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-oracle-oledb-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/oracle-oledb/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-oracle-oledb-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/Oracle/DubUrl.Provider.Oracle.QA/bin/qa/oracle/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-oracle:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'oracle'))
+    name: Oracle QA (${{ matrix.framework }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Verify Docker Compose
+        run: docker compose version
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Oracle/deploy-oracle-test-env.ps1 -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-oracle-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/oracle/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-oracle-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/Oracle/DubUrl.Provider.Oracle.QA/bin/qa/oracle/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-postgresql:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'postgresql'))
+    name: PostgreSQL QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Download validated Core test binaries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: qa-core-tests-*-${{ needs.version.outputs.semver }}
+          path: .qa-core/.artifacts/qa-tests
+          merge-multiple: true
+      - name: Verify Docker Compose
+        run: docker compose version
+
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/Postgresql/deploy-postgresql-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+
+      - name: Run live Core batch test
+        shell: pwsh
+        run: >-
+          ./.qa-core/.github/scripts/Invoke-ProviderBatchQa.ps1
+          -Provider postgresql
+          -Frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-postgresql-results-${{ github.sha }}
+          path: .test-results/postgresql
+          if-no-files-found: error
+
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-postgresql-bundle-${{ github.sha }}
+          path: Providers/PostgreSql/DubUrl.Provider.PostgreSql.QA/bin/qa/postgresql/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-powerbidesktop:
+    needs: [version, validate-packages]
+    if: github.event_name == 'workflow_dispatch' && inputs.provider_qa == 'powerbidesktop'
+    name: Power BI Desktop QA
+    runs-on: windows-latest
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/PowerBiDesktop/deploy-powerbidesktop-test-env.ps1 -force -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-powerbidesktop-results-${{ github.sha }}', path: '.test-results/powerbidesktop', if-no-files-found: error }
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-powerbidesktop-bundle-${{ github.sha }}', path: 'Providers/Adomd/DubUrl.Provider.PowerBiDesktop.QA/bin/qa/powerbidesktop/*/**', include-hidden-files: true, if-no-files-found: error }
+
+  qa-questdb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'questdb'))
+    name: QuestDB QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/QuestDB/deploy-questdb-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-questdb-results-${{ github.sha }}
+          path: .test-results/questdb
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-questdb-bundle-${{ github.sha }}
+          path: Providers/PostgreSql/DubUrl.Provider.QuestDb.QA/bin/qa/questdb/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-singlestore:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'singlestore'))
+    name: SingleStore QA (${{ matrix.framework }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Verify Docker Compose
+        run: docker compose version
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/SingleStore/deploy-singlestore-test-env.ps1 -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-singlestore-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/singlestore/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-singlestore-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/MySql/DubUrl.Provider.SingleStore.QA/bin/qa/singlestore/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-sqlite:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'sqlite'))
+    name: SQLite QA
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/Sqlite/deploy-sqlite-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net10.0')
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-sqlite-results-${{ github.sha }}
+          path: .test-results/sqlite
+          if-no-files-found: error
+
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-sqlite-bundle-${{ github.sha }}
+          path: Providers/Sqlite/DubUrl.Provider.Sqlite.QA/bin/qa/sqlite/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-sqlserver-oledb:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'sqlserver-oledb'))
+    name: sqlserver OLE DB QA (${{ matrix.framework }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run Windows OLE DB QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/MsSqlServer/deploy-sqlserver-oledb-test-env.ps1 -installPrerequisites -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-sqlserver-oledb-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/sqlserver-oledb/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-sqlserver-oledb-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/SqlServer/DubUrl.Provider.MsSqlServer.QA/bin/qa/mssqlserver/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-ssasmultidim:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssasmultidim'))
+    name: SSAS Multidimensional QA
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 20d5f745f3b89b6026557c3c794fcb67962a6497
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Download validated Core test binaries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: qa-adomd-tests-net10.0-${{ needs.version.outputs.semver }}
+          path: .qa-core/.artifacts/qa-tests
+          merge-multiple: true
+      - name: Install SSAS and restore AdventureWorks
+        uses: ./.github/actions/setup-ssas-qa
+        with:
+          mode: multidim
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/SsasMultidim/deploy-ssasmultidim-test-env.ps1 -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Verify MDX cells and scoped member lookup through DubUrl.Adomd
+        shell: pwsh
+        env:
+          DUBURL_ADOMD_TEST_CONNECTION: 'Data Source=localhost\multidim;Initial Catalog=AdventureWorks;Locale Identifier=1033'
+        run: |
+          tar -xzf .qa-core/.artifacts/qa-tests/adomd-tests-net10.0.tar.gz -C .qa-core
+          if ($LASTEXITCODE) { throw 'Could not extract ADOMD QA tests.' }
+          $testDirectory = '.qa-core/DubUrl.Adomd.Testing/bin/Release/net10.0'
+          ./.qa-core/.github/scripts/Assert-QaTestPackageAssemblies.ps1 -TestDirectory $testDirectory -Framework net10.0 -Feed artifacts/core-candidate-feed -Version $env:QA_CORE_VERSION -Assemblies @('DubUrl.Core', 'DubUrl.Parser', 'DubUrl.BulkCopy', 'DubUrl.Adomd', 'DubUrl.Querying')
+          dotnet test "$testDirectory/DubUrl.Adomd.Testing.dll" --test-adapter-path $testDirectory --filter 'FullyQualifiedName~ExecuteCellSet_AdventureWorks|FullyQualifiedName~GetLevelMembers_AdventureWorks|FullyQualifiedName~GetMemberChildren_AdventureWorks' --logger "trx;LogFileName=adomd-adventureworks.trx" --results-directory .test-results/ssasmultidim
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml] $results = Get-Content .test-results/ssasmultidim/adomd-adventureworks.trx -Raw
+          if ([int] $results.TestRun.ResultSummary.Counters.passed -ne 3) {
+            throw 'The three ADOMD AdventureWorks tests did not all pass.'
+          }
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-ssasmultidim-results-${{ github.sha }}', path: '.test-results/ssasmultidim', if-no-files-found: error }
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-ssasmultidim-bundle-${{ github.sha }}', path: 'Providers/Adomd/DubUrl.Provider.SsasMultidim.QA/bin/qa/ssasmultidim/*/**', include-hidden-files: true, if-no-files-found: error }
+
+  qa-ssastabular:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssastabular'))
+    name: SSAS Tabular QA
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 20d5f745f3b89b6026557c3c794fcb67962a6497
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Install SSAS and restore AdventureWorks
+        uses: ./.github/actions/setup-ssas-qa
+        with:
+          mode: tabular
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/SsasTabular/deploy-ssastabular-test-env.ps1 -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-ssastabular-results-${{ github.sha }}', path: '.test-results/ssastabular', if-no-files-found: error }
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-ssastabular-bundle-${{ github.sha }}', path: 'Providers/Adomd/DubUrl.Provider.SsasTabular.QA/bin/qa/ssastabular/*/**', include-hidden-files: true, if-no-files-found: error }
+
+  qa-text:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'text'))
+    name: Text QA
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/Text/deploy-text-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-text-results-${{ github.sha }}
+          path: .test-results/text
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-text-bundle-${{ github.sha }}
+          path: Providers/Text/DubUrl.Provider.Text.QA/bin/qa/text/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-timescale:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'timescale'))
+    name: Timescale QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/Timescale/deploy-timescale-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-timescale-results-${{ github.sha }}
+          path: .test-results/timescale
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-timescale-bundle-${{ github.sha }}
+          path: Providers/PostgreSql/DubUrl.Provider.Timescale.QA/bin/qa/timescale/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
+  qa-trino:
+    needs: [version, validate-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'trino'))
+    name: Trino QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Trino/deploy-trino-test-env.ps1 -force -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-trino-results-${{ github.sha }}', path: '.test-results/trino', if-no-files-found: error }
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'qa-trino-bundle-${{ github.sha }}', path: 'Providers/Trino/DubUrl.Provider.Trino.QA/bin/qa/trino/*/**', include-hidden-files: true, if-no-files-found: error }
+
   reserve-release:
     name: Reserve release identity
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
