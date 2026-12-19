@@ -54,5 +54,4 @@ internal static partial class IDataReaderExtensions
 
         return entity;
     }
-
 }

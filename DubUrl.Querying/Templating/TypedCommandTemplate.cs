@@ -63,50 +63,71 @@ public abstract class TypedCommandTemplate<TParameters>
 
     private static void Visit(CommonTree node, HashSet<string> locals)
     {
-        if (node.Type == TemplateParser.SUBTEMPLATE)
+        switch (node.Type)
         {
-            locals = new HashSet<string>(locals, StringComparer.Ordinal);
-            locals.UnionWith(["i", "i0"]);
-            foreach (CommonTree args in node.Children ?? [])
-                if (args.Type == TemplateParser.ARGS)
-                    foreach (CommonTree arg in args.Children ?? []) locals.Add(arg.Text);
-        }
-        if (node.Type == TemplateParser.ARGS) return;
-        if (node.Type == TemplateParser.OPTIONS)
-        {
-            foreach (CommonTree option in node.Children ?? [])
-                for (var index = 1; index < option.ChildCount; index++) Visit((CommonTree)option.GetChild(index), locals);
-            return;
-        }
-        if (node.Type == TemplateParser.EXEC_FUNC)
-        {
-            // Built-in function names are syntax, while their arguments are inputs.
-            for (var index = 1; index < node.ChildCount; index++) Visit((CommonTree)node.GetChild(index), locals);
-            return;
-        }
-        if (node.Type == TemplateParser.PROP)
-        {
-            var target = (CommonTree)node.GetChild(0);
-            if (target.Type == TemplateParser.ID && !locals.Contains(target.Text)
-                && Properties.FirstOrDefault(p => p.Name == target.Text) is { IsOptional: true })
-            {
-                var member = node.GetChild(1).Text;
-                if (member is not ("HasValue" or "Value"))
-                    throw new ArgumentException($"Unknown optional member '{target.Text}.{member}'. Use HasValue or Value (case-sensitive).");
+            case TemplateParser.SUBTEMPLATE:
+                locals = GetSubtemplateLocals(node, locals);
+                break;
+            case TemplateParser.ARGS:
                 return;
-            }
-            Visit(target, locals);
-            return;
-        }
-        if (node.Type == TemplateParser.ID && !locals.Contains(node.Text))
-        {
-            var property = Properties.FirstOrDefault(p => p.Name == node.Text)
-                ?? throw new ArgumentException($"Unknown template input '{node.Text}' on {typeof(TParameters).Name}. Property names are case-sensitive.");
-            if (property.IsOptional)
-                throw new ArgumentException($"Optional input '{node.Text}' requires an explicit .HasValue presence check or .Value access.");
+            case TemplateParser.OPTIONS:
+                foreach (CommonTree option in node.Children ?? [])
+                    VisitArguments(option, locals);
+                return;
+            case TemplateParser.EXEC_FUNC:
+                // Built-in function names are syntax, while their arguments are inputs.
+                VisitArguments(node, locals);
+                return;
+            case TemplateParser.PROP:
+                VisitProperty(node, locals);
+                return;
+            case TemplateParser.ID:
+                if (!locals.Contains(node.Text))
+                    ValidateIdentifier(node.Text);
+                break;
         }
         foreach (CommonTree child in node.Children ?? []) Visit(child, locals);
     }
+
+    private static HashSet<string> GetSubtemplateLocals(CommonTree node, HashSet<string> locals)
+    {
+        var scoped = new HashSet<string>(locals, StringComparer.Ordinal);
+        scoped.UnionWith(["i", "i0"]);
+        foreach (CommonTree args in node.Children ?? [])
+            if (args.Type == TemplateParser.ARGS)
+                foreach (CommonTree arg in args.Children ?? [])
+                    scoped.Add(arg.Text);
+        return scoped;
+    }
+
+    private static void VisitArguments(CommonTree node, HashSet<string> locals)
+    {
+        for (var index = 1; index < node.ChildCount; index++)
+            Visit((CommonTree)node.GetChild(index), locals);
+    }
+
+    private static void VisitProperty(CommonTree node, HashSet<string> locals)
+    {
+        var target = (CommonTree)node.GetChild(0);
+        if (target.Type == TemplateParser.ID && !locals.Contains(target.Text)
+            && Properties.FirstOrDefault(p => p.Name == target.Text) is { IsOptional: true })
+        {
+            var member = node.GetChild(1).Text;
+            if (member is not ("HasValue" or "Value"))
+                throw new ArgumentException($"Unknown optional member '{target.Text}.{member}'. Use HasValue or Value (case-sensitive).");
+            return;
+        }
+        Visit(target, locals);
+    }
+
+    private static void ValidateIdentifier(string name)
+    {
+        var property = Properties.FirstOrDefault(p => p.Name == name)
+            ?? throw new ArgumentException($"Unknown template input '{name}' on {typeof(TParameters).Name}. Property names are case-sensitive.");
+        if (property.IsOptional)
+            throw new ArgumentException($"Optional input '{name}' requires an explicit .HasValue presence check or .Value access.");
+    }
+
 
     private sealed class PropertyContract
     {

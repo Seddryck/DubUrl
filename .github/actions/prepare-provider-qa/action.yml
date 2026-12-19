@@ -1,5 +1,5 @@
 name: Prepare provider QA against the Core candidate
-description: Pack the DubUrl compatibility, Core, Querying, MicroOrm and Parser packages from the candidate checkout and restore them from the local feed.
+description: Pack the DubUrl compatibility, Core, Querying, MicroOrm, Parser and Extensions packages from the candidate checkout and restore them from the local feed.
 inputs:
   core-version:
     description: DubUrl package version expected by the checked-out provider QA projects.

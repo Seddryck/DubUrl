@@ -1,4 +1,4 @@
-﻿using DubUrl.Mapping;
+using DubUrl.Mapping;
 using DubUrl.MicroOrm;
 using DubUrl.Querying;
 using DubUrl.Querying.Parametrizing;
@@ -37,11 +37,6 @@ public partial class DatabaseUrl : DubUrl.DatabaseUrl
         ReflectionCache = new NoneReflectionCache();
         return this;
     }
-
-    #region Scalar
-
-   
-    #endregion
 
     #region Single
 

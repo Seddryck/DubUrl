@@ -43,6 +43,20 @@ internal class DidotEngine
         // StringTemplate catches formatter exceptions. Preserve binding and identifier failures so
         // callers cannot accidentally execute partially rendered SQL.
         var failure = new AsyncLocal<Exception?>();
+        ConfigureBindingFormatters(engine, dialect, parameter, failure);
+        ConfigureDialectFormatters(engine, dialect, failure);
+        if (subTemplates is not null)
+            foreach (var subTemplate in subTemplates)
+                engine.AddFunction(subTemplate.Key, () => subTemplate.Value);
+        if (@dictionaries is not null)
+            foreach (var @dictionary in @dictionaries)
+                engine.AddMappings(@dictionary.Key, @dictionary.Value.ToDictionary(kvp => kvp.Key, kvp => kvp.Value ?? string.Empty));
+        return new DidotRenderer(engine.Prepare(source), failure);
+    }
+
+    private static void ConfigureBindingFormatters(ITemplateEngine engine, IDialect? dialect,
+        Func<object?, string>? parameter, AsyncLocal<Exception?> failure)
+    {
         string CheckedBinding(Func<string> render)
         {
             try { return render(); }
@@ -71,6 +85,11 @@ internal class DidotEngine
                 throw new InvalidOperationException("Use RenderCommand to render SQL predicates.");
             return $"({dialect.RenderPredicate(new SqlPredicateContext(dialect, predicate, bind))})";
         }));
+    }
+
+    private static void ConfigureDialectFormatters(ITemplateEngine engine, IDialect? dialect,
+        AsyncLocal<Exception?> failure)
+    {
         if (dialect?.Renderer is { } renderer)
         {
             string RenderChecked(object? input, string format)
@@ -94,12 +113,5 @@ internal class DidotEngine
             engine.AddFormatter("value", (object? input) => RenderChecked(input, "value"));
             engine.AddFormatter("identity", (object? input) => RenderChecked(input, "identity"));
         }
-        if (subTemplates is not null)
-            foreach (var subTemplate in subTemplates)
-                engine.AddFunction(subTemplate.Key, () => subTemplate.Value);
-        if (@dictionaries is not null)
-            foreach (var @dictionary in @dictionaries)
-                engine.AddMappings(@dictionary.Key, @dictionary.Value.ToDictionary(kvp => kvp.Key, kvp => kvp.Value ?? string.Empty));
-        return new DidotRenderer(engine.Prepare(source), failure);
     }
 }
