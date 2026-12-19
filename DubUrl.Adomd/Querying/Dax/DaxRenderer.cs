@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using DubUrl.Adomd.Querying.Dax.Formatters;
 using DubUrl.Querying.Dialects.Formatters;
 using DubUrl.Querying.Dialects.Renderers;
 
@@ -11,15 +12,15 @@ namespace DubUrl.Adomd.Querying.Dax;
 
 internal class DaxRenderer : IRenderer
 {
-    protected NullFormatter Null { get; }
+    protected INullFormatter Null { get; }
     protected BaseValueFormatter Value { get; }
     protected IIdentifierFormatter Identity { get; }
 
-    protected DaxRenderer(BaseValueFormatter value, NullFormatter @null, IIdentifierFormatter identity)
+    protected DaxRenderer(BaseValueFormatter value, INullFormatter @null, IIdentifierFormatter identity)
         => (Value, Null, Identity) = (value, @null, identity);
 
     public DaxRenderer()
-        : this(new DaxValueFormatter(), new NullFormatter(), new IdentifierSingleQuotedFormatter()) { }
+        : this(new DaxValueFormatter(), new DaxNullFormatter(), new IdentifierSingleQuotedFormatter()) { }
 
     public string Render(object? obj, string format)
     {

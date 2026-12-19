@@ -85,6 +85,32 @@ public class AdbcReaderAccessorTests
     }
 
     [Test]
+    public void ExecuteReader_NativeMapWithNestedValuesAndPrimitiveColumns()
+    {
+        using var connection = new ConnectionUrl("adbc+duckdb://").Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT map(['x','y'],[1,NULL]) AS m, 42::BIGINT AS n, [1,NULL,3] AS items, struct_pack(s := 'value') AS composite, map(['nested'],[map(['key'],[4])]) AS nested, map(['list'],[[1,NULL,3]]) AS lists, map(['struct'],[struct_pack(n := 5, s := NULL::VARCHAR)]) AS structs, struct_pack(m := map(['key'],[6])) AS struct_map";
+        using var reader = (DbDataReader)command.ExecuteReader();
+        Assert.That(reader.GetDataTypeName(0), Is.EqualTo("map"));
+        Assert.That(reader.Read(), Is.True);
+        Assert.That(reader.GetInt64(1), Is.EqualTo(42L));
+        Assert.That(reader.GetValue(2), Is.TypeOf<Apache.Arrow.Int32Array>());
+        Assert.That(reader.GetString(3), Is.EqualTo("{\"s\":\"value\"}"));
+        var entries = reader.GetFieldValue<IReadOnlyList<KeyValuePair<object, object?>>>(0);
+        Assert.That(entries, Is.EqualTo(new KeyValuePair<object, object?>[] { new("x", 1), new("y", null) }));
+        var nested = reader.GetFieldValue<IReadOnlyList<KeyValuePair<object, object?>>>(4);
+        Assert.That(nested[0].Value, Is.EqualTo(new KeyValuePair<object, object?>[] { new("key", 4) }));
+        var lists = reader.GetFieldValue<IReadOnlyList<KeyValuePair<object, object?>>>(5);
+        Assert.That(lists[0].Value, Is.EqualTo(new object?[] { 1, null, 3 }));
+        var structs = reader.GetFieldValue<IReadOnlyList<KeyValuePair<object, object?>>>(6);
+        Assert.That(structs[0].Value, Is.EqualTo(new KeyValuePair<string, object?>[] { new("n", 5), new("s", null) }));
+        var structMap = reader.GetFieldValue<IReadOnlyList<KeyValuePair<string, object?>>>(7);
+        Assert.That(structMap[0].Value, Is.EqualTo(new KeyValuePair<object, object?>[] { new("key", 6) }));
+        reader.Close();
+        Assert.That(entries[0].Value, Is.EqualTo(1));
+    }
+
+    [Test]
     public void ExecuteReader_NestedNullsRemainDatabaseNulls()
     {
         using var connection = new ConnectionUrl("adbc+duckdb://").Open();
