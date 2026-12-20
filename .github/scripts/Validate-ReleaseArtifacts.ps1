@@ -16,7 +16,6 @@ $packages = @(
     @{ Id = 'DubUrl.MicroOrm'; Assembly = 'DubUrl.MicroOrm' },
     @{ Id = 'DubUrl.Extensions'; Assembly = 'DubUrl.Extensions' },
     @{ Id = 'DubUrl.Adbc'; Assembly = 'DubUrl.Adbc' },
-    @{ Id = 'DubUrl.BulkCopy'; Assembly = 'DubUrl.BulkCopy' },
     @{ Id = 'DubUrl.Parser'; Assembly = 'DubUrl.Parser' }
 )
 $frameworks = @('net8.0', 'net9.0', 'net10.0')

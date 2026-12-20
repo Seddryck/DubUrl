@@ -5,7 +5,6 @@
       "DubUrl.Analyzers\\DubUrl.Analyzers.csproj",
       "DubUrl.Analyzers.Testing\\DubUrl.Analyzers.Testing.csproj",
       "connectors\\Catalog\\ConnectorCatalog.Build.csproj",
-      "DubUrl.BulkCopy\\DubUrl.BulkCopy.csproj",
       "DubUrl.Core\\DubUrl.Core.csproj",
       "DubUrl.Parser\\DubUrl.Parser.csproj",
       "DubUrl.Parser.Testing\\DubUrl.Parser.Testing.csproj",

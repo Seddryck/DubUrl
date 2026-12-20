@@ -256,7 +256,6 @@ jobs:
           'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
           'DubUrl.Extensions/DubUrl.Extensions.csproj'
           'DubUrl.Adbc/DubUrl.Adbc.csproj'
-          'DubUrl.BulkCopy/DubUrl.BulkCopy.csproj'
           'DubUrl.Parser/DubUrl.Parser.csproj'
         )
 
@@ -288,6 +287,38 @@ jobs:
         $framework = '${{ matrix.framework }}'
         tar -czf ".artifacts/qa-tests/core-tests-$framework.tar.gz" "DubUrl.Core.Testing/bin/Release/$framework"
         if ($LASTEXITCODE) { throw 'Could not archive Core QA tests.' }
+    - name: Upload Core QA test binaries
+      uses: actions/upload-artifact@v7
+      with:
+        name: qa-core-tests-${{ matrix.framework }}-${{ needs.version.outputs.semver }}
+        path: .artifacts/qa-tests/core-tests-${{ matrix.framework }}.tar.gz
+        compression-level: 0
+        if-no-files-found: error
+  coverage-threshold:
+    name: Coverage threshold
+    needs:
+    - build
+    - linux-tests
+    # This required check must fail if a build or unit test job fails.
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+    - name: Require successful builds and unit tests
+      if: needs.build.result != 'success' || needs.linux-tests.result != 'success'
+      run: exit 1
+    - name: Download coverage reports
+      uses: actions/download-artifact@v7
+      with:
+        pattern: coverage-*
+        path: .coverage
+        merge-multiple: true
+    - name: Enforce one-percent line coverage
+      shell: pwsh
+      run: |
+        $reports = @(Get-ChildItem .coverage -Filter 'coverage.*.xml' -File)
+        $projects = $env:CORE_UNIT_TEST_PROJECTS -split '\s+' | Where-Object { $_ } | ForEach-Object {
+          [IO.Path]::GetFileNameWithoutExtension($_) -replace '\.Testing$', ''
+        }
         $expected = foreach ($project in $projects) {
           foreach ($framework in 'net8.0','net9.0','net10.0') {
             "coverage.$project.$framework.xml"
@@ -350,8 +381,6 @@ jobs:
           project: DubUrl.Extensions/DubUrl.Extensions.csproj
         - package-id: DubUrl.Adbc
           project: DubUrl.Adbc/DubUrl.Adbc.csproj
-        - package-id: DubUrl.BulkCopy
-          project: DubUrl.BulkCopy/DubUrl.BulkCopy.csproj
         - package-id: DubUrl.Parser
           project: DubUrl.Parser/DubUrl.Parser.csproj
     steps:
@@ -414,8 +443,50 @@ jobs:
     - name: Validate release artifacts
       shell: pwsh
       run: ./.github/scripts/Validate-ReleaseArtifacts.ps1 -Version '${{ needs.version.outputs.semver }}' -NuGetDirectory './.artifacts/nuget'
-  qa-cockroachdb:
+  qa-extension-packages:
+    name: Package - ${{ matrix.library }}
     needs: [version, validate-packages]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { library: DubUrl.Adomd, ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8 }
+          - { library: DubUrl.OleDb, ref: 9408c880528ea18717b504d6004656ffccb0431b }
+          - { library: DubUrl.BulkCopy, ref: aa50b85aadfae8b4ec6af6071a7ed100642d5b5d }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/${{ matrix.library }}
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: nuget-*-${{ needs.version.outputs.semver }}
+          path: artifacts/core-feed
+          merge-multiple: true
+      - name: Pack extension against validated Core
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.semver }}
+          LIBRARY: ${{ matrix.library }}
+        run: |
+          $feed = Join-Path (Get-Location) 'artifacts/core-feed'
+          $mapping = (@('DubUrl', 'DubUrl.Core', 'DubUrl.Parser', 'DubUrl.Querying', 'DubUrl.MicroOrm', 'DubUrl.Extensions', 'DubUrl.Adbc') | ForEach-Object { "<package pattern='$_'/>" }) -join ''
+          "<configuration><packageSources><clear/><add key='candidate' value='$feed'/><add key='nuget.org' value='https://api.nuget.org/v3/index.json'/></packageSources><packageSourceMapping><packageSource key='candidate'>$mapping</packageSource><packageSource key='nuget.org'><package pattern='*'/></packageSource></packageSourceMapping></configuration>" | Set-Content NuGet.Config
+          $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'qa-extension-packages'
+          dotnet pack "$env:LIBRARY/$env:LIBRARY.csproj" -c Release "-p:Version=$env:VERSION" "-p:DubUrlVersion=$env:VERSION" -o artifacts/extension-feed --nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qa-extension-${{ matrix.library }}-${{ needs.version.outputs.semver }}
+          path: artifacts/extension-feed/*.nupkg
+          if-no-files-found: error
+  qa-cockroachdb:
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'cockroachdb'))
     name: CockroachDB QA
     runs-on: ubuntu-latest
@@ -471,7 +542,7 @@ jobs:
           if-no-files-found: error
 
   qa-cratedb:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'cratedb'))
     name: CrateDB QA
     runs-on: ubuntu-latest
@@ -521,7 +592,7 @@ jobs:
           if-no-files-found: error
 
   qa-db2:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'db2'))
     name: Db2 QA (${{ matrix.framework }})
     runs-on: ubuntu-24.04
@@ -586,7 +657,7 @@ jobs:
           if-no-files-found: error
 
   qa-drill:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'drill'))
     name: Apache Drill QA
     runs-on: windows-latest
@@ -625,7 +696,7 @@ jobs:
         with: { name: 'qa-drill-bundle-${{ github.sha }}', path: 'Providers/Drill/DubUrl.Provider.Drill.QA/bin/qa/drill/*/**', include-hidden-files: true, if-no-files-found: error }
 
   qa-duckdb:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'duckdb'))
     name: DuckDB QA
     runs-on: windows-latest
@@ -675,7 +746,7 @@ jobs:
           if-no-files-found: error
 
   qa-firebirdsql:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'firebirdsql'))
     name: FirebirdSQL QA
     runs-on: windows-latest
@@ -725,7 +796,7 @@ jobs:
           if-no-files-found: error
 
   qa-mariadb:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mariadb'))
     name: MariaDb QA (${{ matrix.framework }})
     runs-on: ubuntu-24.04
@@ -784,21 +855,107 @@ jobs:
           if-no-files-found: error
 
   qa-msaccess:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-msaccess.yml@17b75d7560519d435a7dd38fc39174288051b121
-    with:
-      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
-      core-ref: ${{ github.sha }}
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'msaccess'))
+    name: Microsoft Access QA
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/MsAccess/deploy-msaccess-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msaccess-results-${{ github.sha }}
+          path: .test-results/msaccess
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msaccess-bundle-${{ github.sha }}
+          path: Providers/Access/DubUrl.Provider.MsAccess.QA/bin/qa/msaccess/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
   qa-msexcel:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-msexcel.yml@17b75d7560519d435a7dd38fc39174288051b121
-    with:
-      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
-      core-ref: ${{ github.sha }}
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'msexcel'))
+    name: Microsoft Excel QA
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run provider QA
+        shell: pwsh
+        run: >-
+          ./QA/DubUrl.QA/MsExcel/deploy-msexcel-test-env.ps1
+          -force
+          -config Release
+          -frameworks @('net8.0', 'net9.0', 'net10.0')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msexcel-results-${{ github.sha }}
+          path: .test-results/msexcel
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-msexcel-bundle-${{ github.sha }}
+          path: Providers/Excel/DubUrl.Provider.MsExcel.QA/bin/qa/msexcel/*/**
+          include-hidden-files: true
+          if-no-files-found: error
+
   qa-mssqlserver:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mssqlserver'))
     name: SQL Server QA
     runs-on: ubuntu-latest
@@ -856,7 +1013,7 @@ jobs:
         with: { name: 'qa-mssqlserver-bundle-${{ github.sha }}', path: 'Providers/SqlServer/DubUrl.Provider.MsSqlServer.QA/bin/qa/mssqlserver/*/**', include-hidden-files: true, if-no-files-found: error }
 
   qa-mysql:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mysql'))
     name: MySQL QA
     runs-on: ubuntu-latest
@@ -918,14 +1075,64 @@ jobs:
           if-no-files-found: error
 
   qa-oracle-oledb:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-oracle-oledb.yml@17b75d7560519d435a7dd38fc39174288051b121
-    with:
-      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
-      core-ref: ${{ github.sha }}
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'oracle-oledb'))
+    name: oracle OLE DB QA (${{ matrix.framework }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run Windows OLE DB QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/Oracle/deploy-oracle-oledb-test-env.ps1 -installPrerequisites -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-oracle-oledb-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/oracle-oledb/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-oracle-oledb-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/Oracle/DubUrl.Provider.Oracle.QA/bin/qa/oracle/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
   qa-oracle:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'oracle'))
     name: Oracle QA (${{ matrix.framework }})
     runs-on: ubuntu-24.04
@@ -984,7 +1191,7 @@ jobs:
           if-no-files-found: error
 
   qa-postgresql:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'postgresql'))
     name: PostgreSQL QA
     runs-on: ubuntu-latest
@@ -1055,15 +1262,15 @@ jobs:
           if-no-files-found: error
 
   qa-powerbidesktop:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'workflow_dispatch' && inputs.provider_qa == 'powerbidesktop'
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
     with:
-      adomd-ref: 0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+      adomd-ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
       core-ref: ${{ github.sha }}
       suite: powerbidesktop
   qa-questdb:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'questdb'))
     name: QuestDB QA
     runs-on: ubuntu-latest
@@ -1113,7 +1320,7 @@ jobs:
           if-no-files-found: error
 
   qa-singlestore:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'singlestore'))
     name: SingleStore QA (${{ matrix.framework }})
     runs-on: ubuntu-24.04
@@ -1168,7 +1375,7 @@ jobs:
           if-no-files-found: error
 
   qa-sqlite:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'sqlite'))
     name: SQLite QA
     runs-on: windows-latest
@@ -1221,30 +1428,98 @@ jobs:
           if-no-files-found: error
 
   qa-sqlserver-oledb:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-sqlserver-oledb.yml@17b75d7560519d435a7dd38fc39174288051b121
-    with:
-      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
-      core-ref: ${{ github.sha }}
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'sqlserver-oledb'))
+    name: sqlserver OLE DB QA (${{ matrix.framework }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            sdk: 8.0.416
+          - framework: net9.0
+            sdk: 9.0.308
+          - framework: net10.0
+            sdk: 10.0.401
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 9b58d644604987e18f12c385a9e8f12a30584259
+          persist-credentials: false
+      - name: Check out Core candidate
+        uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Prepare QA packages against Core candidate
+        uses: ./.qa-core/.github/actions/prepare-provider-qa
+        with:
+          core-version: ${{ needs.version.outputs.semver }}
+      - name: Run Windows OLE DB QA
+        shell: pwsh
+        run: ./QA/DubUrl.QA/MsSqlServer/deploy-sqlserver-oledb-test-env.ps1 -installPrerequisites -config Release -frameworks @('${{ matrix.framework }}')
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-sqlserver-oledb-results-${{ matrix.framework }}-${{ github.sha }}
+          path: .test-results/sqlserver-oledb/${{ matrix.framework }}
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Upload QA bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-sqlserver-oledb-bundle-${{ matrix.framework }}-${{ github.sha }}
+          path: Providers/SqlServer/DubUrl.Provider.MsSqlServer.QA/bin/qa/mssqlserver/*/${{ matrix.framework }}/**
+          include-hidden-files: true
+          if-no-files-found: error
+
   qa-ssasmultidim:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssasmultidim'))
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
     with:
-      adomd-ref: 0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+      adomd-ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
       core-ref: ${{ github.sha }}
       suite: ssasmultidim
   qa-ssastabular:
-    needs: [version, validate-packages]
- 
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+    needs: [version, validate-packages, qa-extension-packages]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssastabular'))
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
     with:
-      adomd-ref: 0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+      adomd-ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
       core-ref: ${{ github.sha }}
       suite: ssastabular
+  qa-ssasmultidim-status:
+    name: SSAS Multidimensional QA
+    needs: qa-ssasmultidim
+    if: always() && !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssasmultidim')))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require extracted SSAS QA success
+        if: needs.qa-ssasmultidim.result != 'success'
+        run: exit 1
+  qa-ssastabular-status:
+    name: SSAS Tabular QA
+    needs: qa-ssastabular
+    if: always() && !cancelled() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssastabular')))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require extracted SSAS QA success
+        if: needs.qa-ssastabular.result != 'success'
+        run: exit 1
   qa-text:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'text'))
     name: Text QA
     runs-on: windows-latest
@@ -1294,7 +1569,7 @@ jobs:
           if-no-files-found: error
 
   qa-timescale:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'timescale'))
     name: Timescale QA
     runs-on: ubuntu-latest
@@ -1344,7 +1619,7 @@ jobs:
           if-no-files-found: error
 
   qa-trino:
-    needs: [version, validate-packages]
+    needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'trino'))
     name: Trino QA
     runs-on: ubuntu-latest

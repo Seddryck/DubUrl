@@ -12,6 +12,11 @@ runs:
         pattern: nuget-*-${{ inputs.core-version }}
         path: artifacts/core-candidate-feed
         merge-multiple: true
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: qa-extension-*-${{ inputs.core-version }}
+        path: artifacts/extension-candidate-feed
+        merge-multiple: true
     - shell: pwsh
       env:
         QA_CORE_VERSION: ${{ inputs.core-version }}

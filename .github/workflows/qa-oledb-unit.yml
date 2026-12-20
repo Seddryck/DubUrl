@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unit:
-    uses: Seddryck/DubUrl.OleDb/.github/workflows/ci.yml@17b75d7560519d435a7dd38fc39174288051b121
+    uses: Seddryck/DubUrl.OleDb/.github/workflows/candidate-unit.yml@a3d3937ff1c39712a7f9a52364ad4f25ef4d0bc7
     with:
-      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
+      oledb-ref: a3d3937ff1c39712a7f9a52364ad4f25ef4d0bc7
       core-ref: ${{ github.sha }}

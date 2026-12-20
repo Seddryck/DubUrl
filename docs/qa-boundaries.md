@@ -121,3 +121,11 @@ All 22 provider QA projects and their shared provider contracts were checked for
 - MsAccess, PowerBiDesktop, SsasMultidim, SsasTabular, Drill, MsExcel, FirebirdSql, MariaDb, MySql, Oracle, CockroachDb, CrateDb, PostgreSql, QuestDb, Timescale, Sqlite, MsSqlServer, Text, and Trino contain no Schema integration assertions to move.
 
 Creating tables as test setup, querying native catalogs, and testing ADO.NET metadata do not by themselves exercise the Schema library. Keep these provider tests separate from Schema's model, rendering, deployment, and discovery contracts.
+
+## Independently released technology packages
+
+[DubUrl.Adomd](https://github.com/Seddryck/DubUrl.Adomd) owns ADOMD.NET, DAX/MDX, and the Power BI Desktop and SSAS live QA projects. [DubUrl.OleDb](https://github.com/Seddryck/DubUrl.OleDb) owns OLE DB integration and Windows-specific unit tests; Access, Excel, SQL Server and Oracle live suites continue to use the provider implementation and provisioning assets in [DubUrl.Providers](https://github.com/Seddryck/DubUrl.Providers). [DubUrl.BulkCopy](https://github.com/Seddryck/DubUrl.BulkCopy) owns the provider-neutral bulk-copy extension and its dedicated tests. The native SQL Server and DuckDB engines and live database suites remain in Providers.
+
+Core PRs and pushes call the pinned reusable workflows in these repositories, passing the exact Core checkout SHA. The downstream jobs build candidate Core packages and restore from an isolated feed, then validate the extension and the relevant live provider suites. Power BI Desktop stays manual. The destination libraries run their own unit tests and provider QA workflows as well.
+
+The initial pinned Core dependency version is 0.89.0 and each technology repository starts its independent versioning at 0.90.0. Publishing is gated by `ENABLE_NUGET_PUBLISHING` until this extraction has merged, the separated Core packages are published, and NuGet trusted publishing has been configured for each new repository. Until then, each destination CI uses the pinned Core source candidate. Update its dependency versions and the pinned reusable-workflow commits as the libraries evolve.

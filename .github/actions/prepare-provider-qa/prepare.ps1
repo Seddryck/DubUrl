@@ -10,6 +10,11 @@ $version = $env:QA_CORE_VERSION
 $requiredPackages = @('DubUrl', 'DubUrl.Core', 'DubUrl.Querying', 'DubUrl.MicroOrm', 'DubUrl.Parser')
 $candidatePackages = $requiredPackages + @('DubUrl.OleDb', 'DubUrl.Adomd', 'DubUrl.Extensions', 'DubUrl.BulkCopy', 'DubUrl.Adbc')
 & (Join-Path $coreRoot '.github/scripts/Validate-ReleaseArtifacts.ps1') -Version $version -NuGetDirectory $feed
+foreach ($id in @('DubUrl.Adomd', 'DubUrl.OleDb', 'DubUrl.BulkCopy')) {
+    $package = Join-Path $workspace "artifacts/extension-candidate-feed/$id.$version.nupkg"
+    if (!(Test-Path -LiteralPath $package)) { throw "Missing extracted candidate package: $id" }
+    Copy-Item -LiteralPath $package -Destination $feed
+}
 
 # Exact package ID mappings take precedence over wildcard mappings.
 $candidateMapping = ($candidatePackages | ForEach-Object { '      <package pattern="{0}" />' -f $_ }) -join [Environment]::NewLine
