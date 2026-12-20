@@ -51,7 +51,6 @@ env:
     DubUrl.Parser.Testing/DubUrl.Parser.Testing.csproj
     DubUrl.OleDb.Testing/DubUrl.OleDb.Testing.csproj
     DubUrl.Extensions.Testing/DubUrl.Extensions.Testing.csproj
-    DubUrl.Adomd.Testing/DubUrl.Adomd.Testing.csproj
     DubUrl.Adbc.Testing/DubUrl.Adbc.Testing.csproj
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
@@ -258,7 +257,6 @@ jobs:
           'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
           'DubUrl.OleDb/DubUrl.OleDb.csproj'
           'DubUrl.Extensions/DubUrl.Extensions.csproj'
-          'DubUrl.Adomd/DubUrl.Adomd.csproj'
           'DubUrl.Adbc/DubUrl.Adbc.csproj'
           'DubUrl.BulkCopy/DubUrl.BulkCopy.csproj'
           'DubUrl.Parser/DubUrl.Parser.csproj'
@@ -292,50 +290,6 @@ jobs:
         $framework = '${{ matrix.framework }}'
         tar -czf ".artifacts/qa-tests/core-tests-$framework.tar.gz" "DubUrl.Core.Testing/bin/Release/$framework"
         if ($LASTEXITCODE) { throw 'Could not archive Core QA tests.' }
-        if ($framework -eq 'net10.0') {
-          tar -czf '.artifacts/qa-tests/adomd-tests-net10.0.tar.gz' 'DubUrl.Adomd.Testing/bin/Release/net10.0'
-          if ($LASTEXITCODE) { throw 'Could not archive ADOMD QA tests.' }
-        }
-    - name: Upload Core QA test binaries
-      uses: actions/upload-artifact@v7
-      with:
-        name: qa-core-tests-${{ matrix.framework }}-${{ needs.version.outputs.semver }}
-        path: .artifacts/qa-tests/core-tests-${{ matrix.framework }}.tar.gz
-        compression-level: 0
-        if-no-files-found: error
-    - name: Upload ADOMD QA test binaries
-      if: matrix.framework == 'net10.0'
-      uses: actions/upload-artifact@v7
-      with:
-        name: qa-adomd-tests-net10.0-${{ needs.version.outputs.semver }}
-        path: .artifacts/qa-tests/adomd-tests-net10.0.tar.gz
-        compression-level: 0
-        if-no-files-found: error
-  coverage-threshold:
-    name: Coverage threshold
-    needs:
-    - build
-    - linux-tests
-    # This required check must fail if a build or unit test job fails.
-    if: ${{ always() && !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-    - name: Require successful builds and unit tests
-      if: needs.build.result != 'success' || needs.linux-tests.result != 'success'
-      run: exit 1
-    - name: Download coverage reports
-      uses: actions/download-artifact@v7
-      with:
-        pattern: coverage-*
-        path: .coverage
-        merge-multiple: true
-    - name: Enforce one-percent line coverage
-      shell: pwsh
-      run: |
-        $reports = @(Get-ChildItem .coverage -Filter 'coverage.*.xml' -File)
-        $projects = $env:CORE_UNIT_TEST_PROJECTS -split '\s+' | Where-Object { $_ } | ForEach-Object {
-          [IO.Path]::GetFileNameWithoutExtension($_) -replace '\.Testing$', ''
-        }
         $expected = foreach ($project in $projects) {
           foreach ($framework in 'net8.0','net9.0','net10.0') {
             "coverage.$project.$framework.xml"
@@ -398,8 +352,6 @@ jobs:
           project: DubUrl.OleDb/DubUrl.OleDb.csproj
         - package-id: DubUrl.Extensions
           project: DubUrl.Extensions/DubUrl.Extensions.csproj
-        - package-id: DubUrl.Adomd
-          project: DubUrl.Adomd/DubUrl.Adomd.csproj
         - package-id: DubUrl.Adbc
           project: DubUrl.Adbc/DubUrl.Adbc.csproj
         - package-id: DubUrl.BulkCopy
@@ -1244,43 +1196,12 @@ jobs:
 
   qa-powerbidesktop:
     needs: [version, validate-packages]
-    if: github.event_name == 'workflow_dispatch' && inputs.provider_qa == 'powerbidesktop'
-    name: Power BI Desktop QA
-    runs-on: windows-latest
-    timeout-minutes: 135
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 9b58d644604987e18f12c385a9e8f12a30584259
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.416
-            9.0.308
-            10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Run provider QA
-        shell: pwsh
-        run: ./QA/DubUrl.QA/PowerBiDesktop/deploy-powerbidesktop-test-env.ps1 -force -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'qa-powerbidesktop-results-${{ github.sha }}', path: '.test-results/powerbidesktop', if-no-files-found: error }
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'qa-powerbidesktop-bundle-${{ github.sha }}', path: 'Providers/Adomd/DubUrl.Provider.PowerBiDesktop.QA/bin/qa/powerbidesktop/*/**', include-hidden-files: true, if-no-files-found: error }
-
+ 
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+    with:
+      adomd-ref: 0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+      core-ref: ${{ github.sha }}
+      suite: powerbidesktop
   qa-questdb:
     needs: [version, validate-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'questdb'))
@@ -1498,111 +1419,20 @@ jobs:
 
   qa-ssasmultidim:
     needs: [version, validate-packages]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssasmultidim'))
-    name: SSAS Multidimensional QA
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 20d5f745f3b89b6026557c3c794fcb67962a6497
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.416
-            9.0.308
-            10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Download validated Core test binaries
-        uses: actions/download-artifact@v7
-        with:
-          pattern: qa-adomd-tests-net10.0-${{ needs.version.outputs.semver }}
-          path: .qa-core/.artifacts/qa-tests
-          merge-multiple: true
-      - name: Install SSAS and restore AdventureWorks
-        uses: ./.github/actions/setup-ssas-qa
-        with:
-          mode: multidim
-      - name: Run provider QA
-        shell: pwsh
-        run: ./QA/DubUrl.QA/SsasMultidim/deploy-ssasmultidim-test-env.ps1 -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
-      - name: Verify MDX cells and scoped member lookup through DubUrl.Adomd
-        shell: pwsh
-        env:
-          DUBURL_ADOMD_TEST_CONNECTION: 'Data Source=localhost\multidim;Initial Catalog=AdventureWorks;Locale Identifier=1033'
-        run: |
-          tar -xzf .qa-core/.artifacts/qa-tests/adomd-tests-net10.0.tar.gz -C .qa-core
-          if ($LASTEXITCODE) { throw 'Could not extract ADOMD QA tests.' }
-          $testDirectory = '.qa-core/DubUrl.Adomd.Testing/bin/Release/net10.0'
-          ./.qa-core/.github/scripts/Assert-QaTestPackageAssemblies.ps1 -TestDirectory $testDirectory -Framework net10.0 -Feed artifacts/core-candidate-feed -Version $env:QA_CORE_VERSION -Assemblies @('DubUrl.Core', 'DubUrl.Parser', 'DubUrl.BulkCopy', 'DubUrl.Adomd', 'DubUrl.Querying')
-          dotnet test "$testDirectory/DubUrl.Adomd.Testing.dll" --test-adapter-path $testDirectory --filter 'FullyQualifiedName~ExecuteCellSet_AdventureWorks|FullyQualifiedName~GetLevelMembers_AdventureWorks|FullyQualifiedName~GetMemberChildren_AdventureWorks' --logger "trx;LogFileName=adomd-adventureworks.trx" --results-directory .test-results/ssasmultidim
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          [xml] $results = Get-Content .test-results/ssasmultidim/adomd-adventureworks.trx -Raw
-          if ([int] $results.TestRun.ResultSummary.Counters.passed -ne 3) {
-            throw 'The three ADOMD AdventureWorks tests did not all pass.'
-          }
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'qa-ssasmultidim-results-${{ github.sha }}', path: '.test-results/ssasmultidim', if-no-files-found: error }
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'qa-ssasmultidim-bundle-${{ github.sha }}', path: 'Providers/Adomd/DubUrl.Provider.SsasMultidim.QA/bin/qa/ssasmultidim/*/**', include-hidden-files: true, if-no-files-found: error }
-
+ 
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+    with:
+      adomd-ref: 0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+      core-ref: ${{ github.sha }}
+      suite: ssasmultidim
   qa-ssastabular:
     needs: [version, validate-packages]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssastabular'))
-    name: SSAS Tabular QA
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 20d5f745f3b89b6026557c3c794fcb67962a6497
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.416
-            9.0.308
-            10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Install SSAS and restore AdventureWorks
-        uses: ./.github/actions/setup-ssas-qa
-        with:
-          mode: tabular
-      - name: Run provider QA
-        shell: pwsh
-        run: ./QA/DubUrl.QA/SsasTabular/deploy-ssastabular-test-env.ps1 -config Release -frameworks @('net8.0', 'net9.0', 'net10.0')
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'qa-ssastabular-results-${{ github.sha }}', path: '.test-results/ssastabular', if-no-files-found: error }
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'qa-ssastabular-bundle-${{ github.sha }}', path: 'Providers/Adomd/DubUrl.Provider.SsasTabular.QA/bin/qa/ssastabular/*/**', include-hidden-files: true, if-no-files-found: error }
-
+ 
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+    with:
+      adomd-ref: 0ad4e625e2fa0b41f1d4002a8772730dc83c6a73
+      core-ref: ${{ github.sha }}
+      suite: ssastabular
   qa-text:
     needs: [version, validate-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'text'))

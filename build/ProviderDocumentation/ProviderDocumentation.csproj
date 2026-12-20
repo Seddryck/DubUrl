@@ -26,7 +26,7 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.12" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.12" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Ini" Version="10.0.12" />
-    <ProjectReference Include="..\..\DubUrl.Adomd\DubUrl.Adomd.csproj" />
+    <PackageReference Include="DubUrl.Adomd" Version="$(DubUrlAdomdVersion)" />
     <ProjectReference Include="..\..\DubUrl.BulkCopy\DubUrl.BulkCopy.csproj" />
     <ProjectReference Include="..\..\DubUrl.Core\DubUrl.Core.csproj" />
     <ProjectReference Include="..\..\DubUrl.Extensions\DubUrl.Extensions.csproj" />
