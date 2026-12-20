@@ -1,5 +1,5 @@
 # Load from the same output directory so provider dependencies resolve together.
-# Core is published as the DubUrl package; the assembly remains DubUrl.Core.dll.
+# Load the Core and optional querying assemblies.
 [CmdletBinding()]
 param()
 
@@ -13,7 +13,7 @@ if (-not $output) {
     throw 'Build build/ProviderDocumentation for net8.0 before generating documentation.'
 }
 
-$assemblies = @('Antlr4.StringTemplate.dll', 'DubUrl.Core.dll') +
+$assemblies = @('Antlr4.StringTemplate.dll', 'DubUrl.Core.dll', 'DubUrl.Querying.dll', 'DubUrl.MicroOrm.dll') +
     @(Get-ChildItem $output -Filter 'DubUrl.Provider.*.dll' | Sort-Object Name | ForEach-Object Name) +
     @('DubUrl.OleDb.dll', 'DubUrl.Adomd.dll')
 foreach ($name in $assemblies) {

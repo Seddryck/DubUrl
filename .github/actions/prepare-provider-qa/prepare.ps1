@@ -9,7 +9,11 @@ $coreRoot = Join-Path $workspace '.qa-core'
 $version = $env:QA_CORE_VERSION
 $candidateProjects = [ordered]@{
     'DubUrl.Parser' = 'DubUrl.Parser/DubUrl.Parser.csproj'
-    'DubUrl' = 'DubUrl.Core/DubUrl.Core.csproj'
+    'DubUrl.Core' = 'DubUrl.Core/DubUrl.Core.csproj'
+    'DubUrl.Querying' = 'DubUrl.Querying/DubUrl.Querying.csproj'
+    'DubUrl.MicroOrm' = 'DubUrl.MicroOrm/DubUrl.MicroOrm.csproj'
+    'DubUrl' = 'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
+    'DubUrl.Extensions' = 'DubUrl.Extensions/DubUrl.Extensions.csproj'
 }
 
 foreach ($id in $candidateProjects.Keys) {
@@ -21,6 +25,7 @@ foreach ($id in $candidateProjects.Keys) {
 }
 
 # Exact package ID mappings take precedence over wildcard mappings.
+$candidateMapping = ($candidateProjects.Keys | ForEach-Object { '      <package pattern="{0}" />' -f $_ }) -join [Environment]::NewLine
 $schemaMapping = '<packageSource key="schema"><package pattern="DubUrl.Schema" /><package pattern="DubUrl.Schema.Documents" /></packageSource>'
 $escapedFeed = [Security.SecurityElement]::Escape($feed)
 $schemaFeed = Join-Path $workspace 'artifacts/schema-feed'
@@ -38,8 +43,7 @@ $config = @"
   <packageSourceMapping>
     <clear />
     <packageSource key="candidate">
-      <package pattern="DubUrl" />
-      <package pattern="DubUrl.Parser" />
+$candidateMapping
     </packageSource>
     $schemaMapping
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>

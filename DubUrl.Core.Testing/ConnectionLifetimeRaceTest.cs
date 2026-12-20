@@ -1,3 +1,4 @@
+using DubUrl.Testing;
 using DubUrl.Querying;
 using Moq;
 using Moq.Protected;
@@ -23,7 +24,7 @@ public class ConnectionLifetimeRaceTest
     [Test]
     public void ProviderNativeDataSource_IsPreferredOverFactoryFallback()
     {
-        var connection = new ConnectionSourceTest.TestConnection();
+        var connection = new ConnectionSourceFixture.TestConnection();
         connection.Open();
         var providerSource = new Mock<DbDataSource>();
         providerSource.Protected().Setup<DbConnection>("OpenDbConnection").Returns(connection);
@@ -46,10 +47,10 @@ public class ConnectionLifetimeRaceTest
     [Test]
     public async Task ContendingRetainedAcquisitions_NeverLendConnectionToTwoOperations()
     {
-        var connections = new List<ConnectionSourceTest.TestConnection>();
-        await using var source = ConnectionSourceTest.CreateUrl(() =>
+        var connections = new List<ConnectionSourceFixture.TestConnection>();
+        await using var source = ConnectionSourceFixture.CreateUrl(() =>
         {
-            var connection = new ConnectionSourceTest.TestConnection();
+            var connection = new ConnectionSourceFixture.TestConnection();
             connections.Add(connection);
             return connection;
         }).Create(new() { ReuseMode = ConnectionReuseMode.RetainedExclusive });
@@ -76,7 +77,7 @@ public class ConnectionLifetimeRaceTest
     [Test]
     public async Task CancellationOfOneQueuedBorrower_DoesNotDisturbOthers()
     {
-        await using var source = ConnectionSourceTest.CreateUrl(() => new ConnectionSourceTest.TestConnection())
+        await using var source = ConnectionSourceFixture.CreateUrl(() => new ConnectionSourceFixture.TestConnection())
             .Create(new() { ReuseMode = ConnectionReuseMode.RetainedExclusive });
         var active = source.Acquire();
         var connection = active.Connection;
@@ -131,7 +132,7 @@ public class ConnectionLifetimeRaceTest
             return ConnectionState.Open;
         });
         connection.Setup(c => c.DisposeAsync()).Returns(ValueTask.CompletedTask);
-        await using var source = ConnectionSourceTest.CreateUrl(() => connection.Object)
+        await using var source = ConnectionSourceFixture.CreateUrl(() => connection.Object)
             .Create(new() { ReuseMode = ConnectionReuseMode.RetainedExclusive });
         using (source.Acquire()) { }
         cancelOnStateRead = true;
@@ -152,7 +153,7 @@ public class ConnectionLifetimeRaceTest
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var connection = new Mock<DbConnection>();
         connection.Setup(c => c.DisposeAsync()).Returns(() => new ValueTask(finish.Task));
-        await using var source = ConnectionSourceTest.CreateUrl(() => connection.Object)
+        await using var source = ConnectionSourceFixture.CreateUrl(() => connection.Object)
             .Create(new() { ReuseMode = ConnectionReuseMode.ProviderManaged });
         var lease = source.Acquire();
         var first = lease.DisposeAsync().AsTask();
@@ -172,48 +173,6 @@ public class ConnectionLifetimeRaceTest
         connection.Verify(c => c.DisposeAsync(), Times.Once);
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task RepeatedReaderDisposal_WaitsForReaderCleanupBeforeReturningLease(bool fail)
-    {
-        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var inner = new Mock<DbDataReader>();
-        inner.Setup(r => r.DisposeAsync()).Returns(() => new ValueTask(finish.Task));
-        var command = new Mock<IDbCommand>();
-        await using var source = ConnectionSourceTest.CreateUrl(() => new ConnectionSourceTest.TestConnection())
-            .Create(new() { ReuseMode = ConnectionReuseMode.RetainedExclusive });
-        var lease = source.Acquire();
-        var reader = new OwnedDataReader(inner.Object, command.Object, lease);
-        var first = reader.DisposeAsync().AsTask();
-        var second = reader.DisposeAsync().AsTask();
-        var next = source.AcquireAsync().AsTask();
-        try
-        {
-            Assert.That(second.IsCompleted, Is.False);
-            Assert.That(next.IsCompleted, Is.False);
-        }
-        finally
-        {
-            if (fail) finish.SetException(new InvalidOperationException("Reader cleanup failed."));
-            else finish.SetResult();
-            try
-            {
-                if (fail)
-                {
-                    await Assert.ThrowsAsync<InvalidOperationException>(async () => await first);
-                    await Assert.ThrowsAsync<InvalidOperationException>(async () => await second);
-                }
-                else await Task.WhenAll(first, second);
-            }
-            finally
-            {
-                await using var acquired = await next.WaitAsync(TimeSpan.FromSeconds(5));
-            }
-        }
-        inner.Verify(r => r.DisposeAsync(), Times.Once);
-        command.Verify(c => c.Dispose(), Times.Once);
-    }
-
     [Test]
     public async Task Shutdown_ThrowingProviderCancellationCallbackStillFinishesCleanup()
     {
@@ -227,7 +186,7 @@ public class ConnectionLifetimeRaceTest
             await wait.ConfigureAwait(false);
         });
         connection.Setup(c => c.DisposeAsync()).Returns(ValueTask.CompletedTask);
-        var source = ConnectionSourceTest.CreateUrl(() => connection.Object, nativeDataSource: false)
+        var source = ConnectionSourceFixture.CreateUrl(() => connection.Object, nativeDataSource: false)
             .Create(new() { ReuseMode = ConnectionReuseMode.RetainedExclusive });
         var acquisition = source.AcquireAsync().AsTask();
         await opening.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -246,7 +205,7 @@ public class ConnectionLifetimeRaceTest
         var connection = new Mock<DbConnection>();
         connection.SetupGet(c => c.State).Returns(ConnectionState.Open);
         connection.Setup(c => c.DisposeAsync()).Throws(new NotSupportedException("Only synchronous disposal is supported."));
-        var source = ConnectionSourceTest.CreateUrl(() => connection.Object)
+        var source = ConnectionSourceFixture.CreateUrl(() => connection.Object)
             .Create(new() { ReuseMode = ConnectionReuseMode.RetainedExclusive });
         using (source.Acquire()) { }
         Assert.DoesNotThrow(() => source.Dispose());
@@ -259,26 +218,9 @@ public class ConnectionLifetimeRaceTest
     {
         var connection = new Mock<DbConnection>();
         connection.SetupSet(c => c.ConnectionString = It.IsAny<string>()).Throws(new ArgumentException("Rejected configuration."));
-        using var source = ConnectionSourceTest.CreateUrl(() => connection.Object, nativeDataSource: false).Create();
+        using var source = ConnectionSourceFixture.CreateUrl(() => connection.Object, nativeDataSource: false).Create();
         Assert.Throws<ArgumentException>(() => source.Acquire());
         connection.Protected().Verify("Dispose", Times.Once(), ItExpr.IsAny<bool>());
-    }
-
-    [Test]
-    public void OwningCommand_CannotExecuteAgainAfterReaderTakesItsLease()
-    {
-        var inner = new Mock<IDbCommand>();
-        var reader = new Mock<IDataReader>();
-        inner.Setup(c => c.ExecuteReader(It.IsAny<CommandBehavior>())).Returns(reader.Object);
-        var owner = new Mock<IDisposable>();
-        using var command = new OwnedDbCommand(inner.Object, Mock.Of<IDbConnection>(), owner.Object);
-        using var result = command.ExecuteReader();
-
-        Assert.Throws<InvalidOperationException>(() => command.ExecuteReader());
-        Assert.Throws<InvalidOperationException>(() => command.ExecuteScalar());
-        Assert.Throws<InvalidOperationException>(() => command.ExecuteNonQuery());
-        command.Dispose();
-        owner.Verify(o => o.Dispose(), Times.Never);
     }
 
     [Test]
@@ -293,7 +235,7 @@ public class ConnectionLifetimeRaceTest
             await proceed.Task.ConfigureAwait(false);
         });
         connection.Setup(c => c.DisposeAsync()).Returns(ValueTask.CompletedTask);
-        var source = ConnectionSourceTest.CreateUrl(() => connection.Object, nativeDataSource: false).Create();
+        var source = ConnectionSourceFixture.CreateUrl(() => connection.Object, nativeDataSource: false).Create();
         var acquisition = source.AcquireAsync().AsTask();
         await opening.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var disposal = source.DisposeAsync().AsTask();

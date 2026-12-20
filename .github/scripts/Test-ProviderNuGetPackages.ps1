@@ -22,23 +22,23 @@ Set-Content -LiteralPath $configuration -Value @"
 </packageSources></configuration>
 "@
 
-$archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "DubUrl.$Version.nupkg"))
+$archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $feed "DubUrl.Core.$Version.nupkg"))
 try {
     foreach ($framework in $Frameworks) {
         if (-not $archive.GetEntry("lib/$framework/DubUrl.Core.dll")) { throw "DubUrl is missing its Core assembly for $framework." }
     }
-    if (-not $archive.GetEntry('buildTransitive/DubUrl.targets')) { throw 'DubUrl is missing its single-file target.' }
-    $reader = [IO.StreamReader]::new($archive.GetEntry('DubUrl.nuspec').Open())
+    if (-not $archive.GetEntry('buildTransitive/DubUrl.Core.targets')) { throw 'DubUrl is missing its single-file target.' }
+    $reader = [IO.StreamReader]::new($archive.GetEntry('DubUrl.Core.nuspec').Open())
     try { [xml] $specification = $reader.ReadToEnd() } finally { $reader.Dispose() }
     $dependencies = @($specification.SelectNodes("//*[local-name()='dependency']") | ForEach-Object { $_.id })
-    if ('DubUrl.Core' -in $dependencies -or @($dependencies | Where-Object { $_ -like 'DubUrl.Provider.*' }).Count) {
-        throw 'DubUrl must be provider-neutral and must not depend on the retired DubUrl.Core package.'
+    if ('DubUrl.Querying' -in $dependencies -or 'DubUrl.MicroOrm' -in $dependencies -or @($dependencies | Where-Object { $_ -like 'DubUrl.Provider.*' }).Count) {
+        throw 'DubUrl must be provider-neutral and must not depend on optional query packages.'
     }
 } finally { $archive.Dispose() }
 
 $cases = @{
     core = @{
-        Packages = @('DubUrl'); Code = @'
+        Packages = @('DubUrl.Core'); Code = @'
 try { new DubUrl.ConnectionUrl("pg://localhost/demo").Parse(); throw new Exception("Unexpected PostgreSQL provider."); }
 catch (DubUrl.Rewriting.SchemeNotFoundException) { }
 '@

@@ -24,4 +24,7 @@
     <PackageReference Include="DubUrl.Provider.Trino" Version="$(DubUrlProviderVersion)" />
     <ProjectReference Include="../../DubUrl.OleDb/DubUrl.OleDb.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../DubUrl.Compatibility/DubUrl.Compatibility.csproj" />
+  </ItemGroup>
 </Project>

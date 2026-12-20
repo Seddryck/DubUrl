@@ -296,3 +296,32 @@ Please note that `DubUrl` does not install actual drivers, and only provides a s
 
 
 Provider authors: see the [schema command-plan contract and coordinated release](docs/schema-command-plans.md).
+
+## Optional querying packages
+
+Install `DubUrl.Core` for connection URL resolution, provider registration and connection sources. The provider-facing dialect, parameter and SQL rendering contracts are included in Core because providers implement them. Query execution and template evaluation are available in `DubUrl.Querying`, and typed row mapping is available in `DubUrl.MicroOrm`.
+
+The `DubUrl` package continues to bring in all three packages. Existing `DatabaseUrl`, `IDatabaseUrl`, and `DubUrl.MicroOrm.DatabaseUrl` overloads remain source-compatible. Recompile applications when upgrading to the split packages because some public types have moved assemblies. Provider packages that still depend on the compatibility package will bring the optional packages transitively until they migrate to `DubUrl.Core`.
+
+New code can compose a query session and a row mapper over one connection source.
+
+```csharp
+using DubUrl;
+using DubUrl.Querying;
+using DubUrl.MicroOrm;
+
+await using var source = new ConnectionSourceUrl("duckdb://memory").Create();
+var query = new QuerySession(source);
+var rows = new RowMapper(query);
+var command = CommandSpec.Sql("SELECT 42 AS Value");
+var result = rows.Single<MyRow>(command);
+
+public class MyRow
+{
+    public int Value { get; set; }
+}
+```
+
+A session borrows its connection source. Dispose the source when finished with all queries and streams. `CommandSpec.Sql` accepts typed `DubUrlParameter` instances, `CommandSpec.Template` binds inline and typed templates, and `CommandSpec.From` adapts embedded resources and existing providers. Each routes through the shared command executor.
+
+Scalar returns null for empty results or database NULL. First and Single return null for no rows, Single throws `InvalidOperationException` for multiple rows, and Many returns an empty sequence for no rows. The asynchronous methods use the same semantics and support cancellation. Existing compatibility overloads retain their historical behavior.

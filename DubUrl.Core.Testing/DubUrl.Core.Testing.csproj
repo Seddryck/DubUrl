@@ -90,4 +90,9 @@
   <Target Name="EmbedTestConnectorCatalog" BeforeTargets="AssignTargetPaths" DependsOnTargets="GenerateConnectorCatalog">
     <ItemGroup><EmbeddedResource Include="$(ConnectorCatalogOutput)" LogicalName="DubUrl.ConnectorCatalog" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- Published providers still depend on the monolithic DubUrl package. Use the local Core project instead. -->
+    <PackageReference Include="DubUrl" Version="$(DubUrlProviderVersion)" ExcludeAssets="all" />
+    <Compile Include="../DubUrl.Testing.Shared/ConnectionSourceFixture.cs" Link="Fixtures/ConnectionSourceFixture.cs" />
+  </ItemGroup>
 </Project>
