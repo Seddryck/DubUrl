@@ -11,8 +11,6 @@
       "DubUrl.Parser.Testing\\DubUrl.Parser.Testing.csproj",
       "DubUrl.Extensions.Testing\\DubUrl.Extensions.Testing.csproj",
       "DubUrl.Extensions\\DubUrl.Extensions.csproj",
-      "DubUrl.OleDb.Testing\\DubUrl.OleDb.Testing.csproj",
-      "DubUrl.OleDb\\DubUrl.OleDb.csproj",
       "DubUrl.Core.Testing\\DubUrl.Core.Testing.csproj",
       "DubUrl.Adbc\\DubUrl.Adbc.csproj",
       "DubUrl.Adbc.Testing\\DubUrl.Adbc.Testing.csproj",

@@ -26,6 +26,7 @@
         <Version>0.60.0</Version>
         <DubUrlProviderVersion Condition="'$(DubUrlProviderVersion)' == ''">0.60.0</DubUrlProviderVersion>
         <DubUrlAdomdVersion Condition="'$(DubUrlAdomdVersion)' == ''">0.88.0</DubUrlAdomdVersion>
+        <DubUrlOleDbVersion Condition="'$(DubUrlOleDbVersion)' == ''">0.88.0</DubUrlOleDbVersion>
         <SchemaPackageVersion Condition="'$(SchemaPackageVersion)' == ''">0.55.1</SchemaPackageVersion>
 		<Authors>Cédric L. Charlier</Authors>
 		<Owners>Seddryck</Owners>

@@ -14,7 +14,6 @@ $packages = @(
     @{ Id = 'DubUrl.Core'; Assembly = 'DubUrl.Core' },
     @{ Id = 'DubUrl.Querying'; Assembly = 'DubUrl.Querying' },
     @{ Id = 'DubUrl.MicroOrm'; Assembly = 'DubUrl.MicroOrm' },
-    @{ Id = 'DubUrl.OleDb'; Assembly = 'DubUrl.OleDb' },
     @{ Id = 'DubUrl.Extensions'; Assembly = 'DubUrl.Extensions' },
     @{ Id = 'DubUrl.Adbc'; Assembly = 'DubUrl.Adbc' },
     @{ Id = 'DubUrl.BulkCopy'; Assembly = 'DubUrl.BulkCopy' },

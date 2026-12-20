@@ -11,7 +11,7 @@
     <PackageReference Include="DubUrl.Schema" Version="[$(SchemaPackageVersion)]" />
     <PackageReference Include="DubUrl.Schema.Documents" Version="[$(SchemaPackageVersion)]" />
     <PackageReference Include="DubUrl.Adomd" Version="$(DubUrlAdomdVersion)" />
-    <ProjectReference Include="..\..\DubUrl.OleDb\DubUrl.OleDb.csproj" />
+    <PackageReference Include="DubUrl.OleDb" Version="$(DubUrlOleDbVersion)" />
     <PackageReference Include="DubUrl.Provider.PostgreSql" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Sqlite" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />

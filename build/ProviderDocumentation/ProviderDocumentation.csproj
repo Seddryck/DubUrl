@@ -30,7 +30,7 @@
     <ProjectReference Include="..\..\DubUrl.BulkCopy\DubUrl.BulkCopy.csproj" />
     <ProjectReference Include="..\..\DubUrl.Core\DubUrl.Core.csproj" />
     <ProjectReference Include="..\..\DubUrl.Extensions\DubUrl.Extensions.csproj" />
-    <ProjectReference Include="..\..\DubUrl.OleDb\DubUrl.OleDb.csproj" />
+    <PackageReference Include="DubUrl.OleDb" Version="$(DubUrlOleDbVersion)" />
     <PackageReference Update="DotNet.ReproducibleBuilds" Version="2.0.5"><PrivateAssets>all</PrivateAssets><IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets></PackageReference>
     <PackageReference Include="DubUrl.Provider.Access" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Db2" Version="$(DubUrlProviderVersion)" />

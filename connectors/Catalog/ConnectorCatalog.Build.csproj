@@ -22,7 +22,7 @@
     <PackageReference Include="DubUrl.Provider.Teradata" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Text" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Trino" Version="$(DubUrlProviderVersion)" />
-    <ProjectReference Include="../../DubUrl.OleDb/DubUrl.OleDb.csproj" />
+    <PackageReference Include="DubUrl.OleDb" Version="$(DubUrlOleDbVersion)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../DubUrl.Compatibility/DubUrl.Compatibility.csproj" />
