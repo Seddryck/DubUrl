@@ -2,6 +2,8 @@
 
 The CLI, worker, and shared application services are maintained in [DubUrl.Tools](https://github.com/Seddryck/DubUrl.Tools).
 
+The ADOMD.NET integration, OLE DB connectivity and bulk-copy API are maintained in [DubUrl.Adomd](https://github.com/Seddryck/DubUrl.Adomd), [DubUrl.OleDb](https://github.com/Seddryck/DubUrl.OleDb), and [DubUrl.BulkCopy](https://github.com/Seddryck/DubUrl.BulkCopy).
+
 The [`duburl` command-line tool](docs/_docs/cli.md) validates, renders, and deploys versioned database schema documents.
 The [`duburl-worker`](https://github.com/Seddryck/DubUrl.Tools/tree/main/DubUrl.Worker) tool hosts reusable application services over persistent JSON-RPC on standard input and output.
 DubUrl provides a standard, URL style mechanism for parsing database connection strings and opening DbConnections for .NET. With DubUrl, you can parse and open URLs for popular databases such as Microsoft SQL Server, PostgreSQL, MySQL, SQLite3, Oracle Database and most of the other SQL databases. This project is inspired from the package [dburl](https://pkg.go.dev/github.com/xo/dburl@v0.10.0/_example) available in the GoLang ecosystem and is trying to match the aliases for portocols.

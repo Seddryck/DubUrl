@@ -72,7 +72,7 @@ try {
             & (Join-Path $PSScriptRoot 'Assert-QaTestPackageAssemblies.ps1') `
                 -TestDirectory $testDirectory -Framework $framework `
                 -Feed (Join-Path $providerRoot 'artifacts/core-candidate-feed') -Version $env:QA_CORE_VERSION `
-                -Assemblies @('DubUrl.Core', 'DubUrl.Parser', 'DubUrl.BulkCopy')
+                -Assemblies @('DubUrl.Core', 'DubUrl.Parser')
         }
 
         # Use the existing service with a private, dynamically allocated IPv4 port.
