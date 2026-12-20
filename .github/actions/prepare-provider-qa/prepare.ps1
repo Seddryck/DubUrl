@@ -7,25 +7,12 @@ $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTemp
 $packages = Join-Path $tempRoot ('dqa-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
 $coreRoot = Join-Path $workspace '.qa-core'
 $version = $env:QA_CORE_VERSION
-$candidateProjects = [ordered]@{
-    'DubUrl.Parser' = 'DubUrl.Parser/DubUrl.Parser.csproj'
-    'DubUrl.Core' = 'DubUrl.Core/DubUrl.Core.csproj'
-    'DubUrl.Querying' = 'DubUrl.Querying/DubUrl.Querying.csproj'
-    'DubUrl.MicroOrm' = 'DubUrl.MicroOrm/DubUrl.MicroOrm.csproj'
-    'DubUrl' = 'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
-    'DubUrl.Extensions' = 'DubUrl.Extensions/DubUrl.Extensions.csproj'
-}
-
-foreach ($id in $candidateProjects.Keys) {
-    $project = Join-Path $coreRoot $candidateProjects[$id]
-    dotnet pack $project -c Release "-p:Version=$version" -p:PackageIcon= -p:ContinuousIntegrationBuild=true -o $feed --nologo
-    if ($LASTEXITCODE -or !(Test-Path -LiteralPath (Join-Path $feed "$id.$version.nupkg"))) {
-        throw "Could not pack candidate package '$id'."
-    }
-}
+$requiredPackages = @('DubUrl', 'DubUrl.Core', 'DubUrl.Querying', 'DubUrl.MicroOrm', 'DubUrl.Parser')
+$candidatePackages = $requiredPackages + @('DubUrl.OleDb', 'DubUrl.Adomd', 'DubUrl.Extensions', 'DubUrl.BulkCopy', 'DubUrl.Adbc')
+& (Join-Path $coreRoot '.github/scripts/Validate-ReleaseArtifacts.ps1') -Version $version -NuGetDirectory $feed
 
 # Exact package ID mappings take precedence over wildcard mappings.
-$candidateMapping = ($candidateProjects.Keys | ForEach-Object { '      <package pattern="{0}" />' -f $_ }) -join [Environment]::NewLine
+$candidateMapping = ($candidatePackages | ForEach-Object { '      <package pattern="{0}" />' -f $_ }) -join [Environment]::NewLine
 $schemaMapping = '<packageSource key="schema"><package pattern="DubUrl.Schema" /><package pattern="DubUrl.Schema.Documents" /></packageSource>'
 $escapedFeed = [Security.SecurityElement]::Escape($feed)
 $schemaFeed = Join-Path $workspace 'artifacts/schema-feed'
@@ -55,7 +42,10 @@ Set-Content -LiteralPath (Join-Path $workspace 'NuGet.Config') -Value $config
 # A fresh global package folder prevents restore from reusing the published package with the same ID and version.
 $env:NUGET_PACKAGES = $packages
 Add-Content -LiteralPath $env:GITHUB_ENV -Value "NUGET_PACKAGES=$packages"
-& (Join-Path $workspace 'build/Initialize-SchemaQa.ps1')
+$env:DubUrlVersion = $version
+Add-Content -LiteralPath $env:GITHUB_ENV -Value "DubUrlVersion=$version"
+Add-Content -LiteralPath $env:GITHUB_ENV -Value "QA_CORE_VERSION=$version"
+& (Join-Path $workspace 'build/Initialize-SchemaQa.ps1') -DubUrlVersion $version
 if (!(Get-ChildItem -LiteralPath $schemaFeed -Filter 'DubUrl.Schema.*.nupkg' -File)) {
     # Provider checkouts using published Schema packages leave the candidate feed empty.
     Set-Content -LiteralPath (Join-Path $workspace 'NuGet.Config') -Value $config.Replace($schemaMapping, '')
@@ -68,10 +58,16 @@ if (!(Test-Path -LiteralPath $qaProject)) {
 dotnet restore $qaProject --nologo
 if ($LASTEXITCODE) { throw 'Could not restore the candidate QA dependencies.' }
 
-foreach ($id in $candidateProjects.Keys) {
+foreach ($id in $candidatePackages) {
     $packed = Join-Path $feed "$id.$version.nupkg"
     $packageId = $id.ToLowerInvariant()
-    $restored = Join-Path $packages "$packageId/$version/$packageId.$version.nupkg"
+    $restoredVersion = $version.ToLowerInvariant()
+    $restored = Join-Path $packages "$packageId/$restoredVersion/$packageId.$restoredVersion.nupkg"
+    if (!(Test-Path -LiteralPath $restored)) {
+        if ($id -in $requiredPackages) { throw "Required candidate package '$id' was not restored." }
+        # Other Core-family packages may only be used by individual provider projects.
+        continue
+    }
     if ((Get-FileHash -LiteralPath $packed).Hash -ne (Get-FileHash -LiteralPath $restored).Hash) {
         throw "Restored package '$id' does not match the candidate."
     }

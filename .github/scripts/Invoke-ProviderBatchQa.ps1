@@ -56,7 +56,6 @@ $fixture = switch ($Provider) {
 
 $composeFile = Join-Path $providerRoot "Providers/$($fixture.Project)/infrastructure/compose.yaml"
 $overrideFile = New-TemporaryFile
-$restoreConfig = New-TemporaryFile
 $composeProject = "duburl-batch-$([guid]::NewGuid().ToString('N').Substring(0, 12))"
 $composeArgs = @('compose', '--project-name', $composeProject, '-f', $composeFile, '-f', $overrideFile.FullName)
 $previousUrl = [Environment]::GetEnvironmentVariable($fixture.UrlVariable)
@@ -65,22 +64,16 @@ $infrastructureStarted = $false
 try {
     Push-Location $coreRoot
     try {
-        $testProject = 'DubUrl.Core.Testing/DubUrl.Core.Testing.csproj'
-        # The enclosing provider checkout maps Schema packages to its own candidate feed.
-        # Restore Core's test dependencies from the published feed used by standalone Core CI.
-        @"
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <packageSources>
-    <clear />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-  </packageSources>
-</configuration>
-"@ | Set-Content -LiteralPath $restoreConfig.FullName
-        dotnet restore $testProject --configfile $restoreConfig.FullName --nologo
-        if ($LASTEXITCODE) { throw 'Could not restore the Core batch test dependencies.' }
-        dotnet build $testProject --configuration Release --no-restore --nologo
-        if ($LASTEXITCODE) { throw 'Could not build the Core batch tests.' }
+        foreach ($framework in $Frameworks) {
+            $archive = Join-Path $coreRoot ".artifacts/qa-tests/core-tests-$framework.tar.gz"
+            tar -xzf $archive -C $coreRoot
+            if ($LASTEXITCODE) { throw "Could not extract Core QA tests for $framework." }
+            $testDirectory = Join-Path $coreRoot "DubUrl.Core.Testing/bin/Release/$framework"
+            & (Join-Path $PSScriptRoot 'Assert-QaTestPackageAssemblies.ps1') `
+                -TestDirectory $testDirectory -Framework $framework `
+                -Feed (Join-Path $providerRoot 'artifacts/core-candidate-feed') -Version $env:QA_CORE_VERSION `
+                -Assemblies @('DubUrl.Core', 'DubUrl.Parser', 'DubUrl.BulkCopy')
+        }
 
         # Use the existing service with a private, dynamically allocated IPv4 port.
         $override = @"
@@ -115,10 +108,12 @@ services:
         [Environment]::SetEnvironmentVariable($fixture.UrlVariable, $url)
 
         foreach ($framework in $Frameworks) {
+            $testDirectory = Join-Path $coreRoot "DubUrl.Core.Testing/bin/Release/$framework"
+            $testAssembly = Join-Path $testDirectory 'DubUrl.Core.Testing.dll'
             $results = Join-Path $providerRoot ".test-results/$Provider/batch/$framework"
             $result = Join-Path $results 'batch.trx'
             if (Test-Path -LiteralPath $result) { Remove-Item -LiteralPath $result }
-            dotnet test $testProject --configuration Release --framework $framework --no-build --no-restore --nologo `
+            dotnet test $testAssembly --test-adapter-path $testDirectory --nologo `
                 --filter "Name=$($fixture.Test)" --logger 'trx;LogFileName=batch.trx' --results-directory $results
             if ($LASTEXITCODE) { throw "The $Provider batch test failed on $framework." }
             Assert-ProviderQaResults -path $result -requireAll
@@ -134,5 +129,5 @@ services:
 finally {
     [Environment]::SetEnvironmentVariable($fixture.UrlVariable, $previousUrl)
     if ($infrastructureStarted) { docker @composeArgs down --volumes }
-    Remove-Item -LiteralPath $overrideFile.FullName, $restoreConfig.FullName
+    Remove-Item -LiteralPath $overrideFile.FullName
 }

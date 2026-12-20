@@ -1,13 +1,17 @@
 name: Prepare provider QA against the Core candidate
-description: Pack the DubUrl compatibility, Core, Querying, MicroOrm, Parser and Extensions packages from the candidate checkout and restore them from the local feed.
+description: Restore the validated DubUrl packages from the current workflow run.
 inputs:
   core-version:
-    description: DubUrl package version expected by the checked-out provider QA projects.
-    required: false
-    default: '0.60.0'
+    description: Version of the packages produced and validated by the CI workflow.
+    required: true
 runs:
   using: composite
   steps:
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: nuget-*-${{ inputs.core-version }}
+        path: artifacts/core-candidate-feed
+        merge-multiple: true
     - shell: pwsh
       env:
         QA_CORE_VERSION: ${{ inputs.core-version }}
