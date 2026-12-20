@@ -1,0 +1,18 @@
+name: OLE DB downstream unit tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-oledb-unit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  unit:
+    uses: Seddryck/DubUrl.OleDb/.github/workflows/ci.yml@17b75d7560519d435a7dd38fc39174288051b121
+    with:
+      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
+      core-ref: ${{ github.sha }}

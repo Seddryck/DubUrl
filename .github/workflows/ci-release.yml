@@ -49,7 +49,6 @@ env:
     DubUrl.Querying.Testing/DubUrl.Querying.Testing.csproj
     DubUrl.MicroOrm.Testing/DubUrl.MicroOrm.Testing.csproj
     DubUrl.Parser.Testing/DubUrl.Parser.Testing.csproj
-    DubUrl.OleDb.Testing/DubUrl.OleDb.Testing.csproj
     DubUrl.Extensions.Testing/DubUrl.Extensions.Testing.csproj
     DubUrl.Adbc.Testing/DubUrl.Adbc.Testing.csproj
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -255,7 +254,6 @@ jobs:
           'DubUrl.Querying/DubUrl.Querying.csproj'
           'DubUrl.MicroOrm/DubUrl.MicroOrm.csproj'
           'DubUrl.Compatibility/DubUrl.Compatibility.csproj'
-          'DubUrl.OleDb/DubUrl.OleDb.csproj'
           'DubUrl.Extensions/DubUrl.Extensions.csproj'
           'DubUrl.Adbc/DubUrl.Adbc.csproj'
           'DubUrl.BulkCopy/DubUrl.BulkCopy.csproj'
@@ -348,8 +346,6 @@ jobs:
           project: DubUrl.Querying/DubUrl.Querying.csproj
         - package-id: DubUrl.MicroOrm
           project: DubUrl.MicroOrm/DubUrl.MicroOrm.csproj
-        - package-id: DubUrl.OleDb
-          project: DubUrl.OleDb/DubUrl.OleDb.csproj
         - package-id: DubUrl.Extensions
           project: DubUrl.Extensions/DubUrl.Extensions.csproj
         - package-id: DubUrl.Adbc
@@ -789,104 +785,18 @@ jobs:
 
   qa-msaccess:
     needs: [version, validate-packages]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'msaccess'))
-    name: Microsoft Access QA
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 9b58d644604987e18f12c385a9e8f12a30584259
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.416
-            9.0.308
-            10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Run provider QA
-        shell: pwsh
-        run: >-
-          ./QA/DubUrl.QA/MsAccess/deploy-msaccess-test-env.ps1
-          -force
-          -config Release
-          -frameworks @('net8.0', 'net9.0', 'net10.0')
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-msaccess-results-${{ github.sha }}
-          path: .test-results/msaccess
-          if-no-files-found: error
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-msaccess-bundle-${{ github.sha }}
-          path: Providers/Access/DubUrl.Provider.MsAccess.QA/bin/qa/msaccess/*/**
-          include-hidden-files: true
-          if-no-files-found: error
-
+ 
+    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-msaccess.yml@17b75d7560519d435a7dd38fc39174288051b121
+    with:
+      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
+      core-ref: ${{ github.sha }}
   qa-msexcel:
     needs: [version, validate-packages]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'msexcel'))
-    name: Microsoft Excel QA
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 9b58d644604987e18f12c385a9e8f12a30584259
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: |
-            8.0.416
-            9.0.308
-            10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Run provider QA
-        shell: pwsh
-        run: >-
-          ./QA/DubUrl.QA/MsExcel/deploy-msexcel-test-env.ps1
-          -force
-          -config Release
-          -frameworks @('net8.0', 'net9.0', 'net10.0')
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-msexcel-results-${{ github.sha }}
-          path: .test-results/msexcel
-          if-no-files-found: error
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-msexcel-bundle-${{ github.sha }}
-          path: Providers/Excel/DubUrl.Provider.MsExcel.QA/bin/qa/msexcel/*/**
-          include-hidden-files: true
-          if-no-files-found: error
-
+ 
+    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-msexcel.yml@17b75d7560519d435a7dd38fc39174288051b121
+    with:
+      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
+      core-ref: ${{ github.sha }}
   qa-mssqlserver:
     needs: [version, validate-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'mssqlserver'))
@@ -1009,61 +919,11 @@ jobs:
 
   qa-oracle-oledb:
     needs: [version, validate-packages]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'oracle-oledb'))
-    name: oracle OLE DB QA (${{ matrix.framework }})
-    runs-on: windows-2025
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - framework: net8.0
-            sdk: 8.0.416
-          - framework: net9.0
-            sdk: 9.0.308
-          - framework: net10.0
-            sdk: 10.0.401
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 9b58d644604987e18f12c385a9e8f12a30584259
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Run Windows OLE DB QA
-        shell: pwsh
-        run: ./QA/DubUrl.QA/Oracle/deploy-oracle-oledb-test-env.ps1 -installPrerequisites -config Release -frameworks @('${{ matrix.framework }}')
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-oracle-oledb-results-${{ matrix.framework }}-${{ github.sha }}
-          path: .test-results/oracle-oledb/${{ matrix.framework }}
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-oracle-oledb-bundle-${{ matrix.framework }}-${{ github.sha }}
-          path: Providers/Oracle/DubUrl.Provider.Oracle.QA/bin/qa/oracle/*/${{ matrix.framework }}/**
-          include-hidden-files: true
-          if-no-files-found: error
-
+ 
+    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-oracle-oledb.yml@17b75d7560519d435a7dd38fc39174288051b121
+    with:
+      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
+      core-ref: ${{ github.sha }}
   qa-oracle:
     needs: [version, validate-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'oracle'))
@@ -1362,61 +1222,11 @@ jobs:
 
   qa-sqlserver-oledb:
     needs: [version, validate-packages]
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'sqlserver-oledb'))
-    name: sqlserver OLE DB QA (${{ matrix.framework }})
-    runs-on: windows-2025
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - framework: net8.0
-            sdk: 8.0.416
-          - framework: net9.0
-            sdk: 9.0.308
-          - framework: net10.0
-            sdk: 10.0.401
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          repository: Seddryck/DubUrl.Providers
-          ref: 9b58d644604987e18f12c385a9e8f12a30584259
-          persist-credentials: false
-      - name: Check out Core candidate
-        uses: actions/checkout@v7
-        with:
-          path: .qa-core
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.401
-      - name: Prepare QA packages against Core candidate
-        uses: ./.qa-core/.github/actions/prepare-provider-qa
-        with:
-          core-version: ${{ needs.version.outputs.semver }}
-      - name: Run Windows OLE DB QA
-        shell: pwsh
-        run: ./QA/DubUrl.QA/MsSqlServer/deploy-sqlserver-oledb-test-env.ps1 -installPrerequisites -config Release -frameworks @('${{ matrix.framework }}')
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-sqlserver-oledb-results-${{ matrix.framework }}-${{ github.sha }}
-          path: .test-results/sqlserver-oledb/${{ matrix.framework }}
-          include-hidden-files: true
-          if-no-files-found: error
-      - name: Upload QA bundle
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: qa-sqlserver-oledb-bundle-${{ matrix.framework }}-${{ github.sha }}
-          path: Providers/SqlServer/DubUrl.Provider.MsSqlServer.QA/bin/qa/mssqlserver/*/${{ matrix.framework }}/**
-          include-hidden-files: true
-          if-no-files-found: error
-
+ 
+    uses: Seddryck/DubUrl.OleDb/.github/workflows/qa-sqlserver-oledb.yml@17b75d7560519d435a7dd38fc39174288051b121
+    with:
+      oledb-ref: 17b75d7560519d435a7dd38fc39174288051b121
+      core-ref: ${{ github.sha }}
   qa-ssasmultidim:
     needs: [version, validate-packages]
  
