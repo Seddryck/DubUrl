@@ -53,6 +53,19 @@ The resolved connection string uses ADBC's `path` option; query options such as
 `?access_mode=read_only` are passed as database options. Driver paths and entry
 points come from discovery or explicit registration, not from URL options.
 
+### Selecting an ADBC driver implementation
+
+Providers that register multiple ADBC driver implementations can expose driver
+identifiers as scheme hints. A registered `adbc+database+driver-id` alias
+selects that implementation, and `adbc+database` selects the provider's default.
+Identifiers are case-insensitive. Unknown or unavailable explicit selections
+raise an error. The `+tls` modifier uses the selected implementation's verified
+TLS capability.
+
+When authoring a provider module, register each implementation with its own
+`ProviderRegistration` and factory, mapper, and capabilities. Include the
+unqualified alias on the default driver's registration.
+
 ### Automatic driver discovery
 
 `DuckdbAdbcFactory.Instance` performs discovery when a connection or Arrow-native

@@ -10,17 +10,21 @@ namespace DubUrl.Mapping;
 public class SchemeRegistry : ISchemeRegistry
 {
     private readonly Dictionary<string, SchemeRegistration> _registrations;
+    private readonly Dictionary<string, string> _unavailableDrivers;
 
     public SchemeRegistry(Dictionary<string, Func<IMapper>> mapperFactories)
         : this(ProviderCatalogBuilder.AdaptMapperFactories(mapperFactories)) { }
 
-    private SchemeRegistry(Dictionary<string, SchemeRegistration> registrations)
+    private SchemeRegistry(Dictionary<string, SchemeRegistration> registrations,
+        Dictionary<string, string>? unavailableDrivers = null)
     {
         _registrations = new(registrations, StringComparer.OrdinalIgnoreCase);
+        _unavailableDrivers = new(unavailableDrivers ?? [], StringComparer.OrdinalIgnoreCase);
     }
 
-    internal static SchemeRegistry FromRegistrations(Dictionary<string, SchemeRegistration> registrations)
-        => new(registrations);
+    internal static SchemeRegistry FromRegistrations(Dictionary<string, SchemeRegistration> registrations,
+        Dictionary<string, string> unavailableDrivers)
+        => new(registrations, unavailableDrivers);
 
     public ResolvedConnection Resolve(ConnectionUri connectionUri)
         => TlsScheme.Resolve(connectionUri, this, ResolveMapped);
@@ -29,7 +33,7 @@ public class SchemeRegistry : ISchemeRegistry
     {
         var registration = GetRegistration(connectionUri.Scheme);
         var mapper = registration.MapperFactory();
-        mapper.Rewrite(connectionUri);
+        mapper.Rewrite(connectionUri.WithoutAdbcDriverHint());
 
         return new ResolvedConnection(
             mapper.GetConnectionString(),
@@ -95,6 +99,9 @@ public class SchemeRegistry : ISchemeRegistry
     private SchemeRegistration GetRegistration(SchemeKey scheme)
     {
         var alias = scheme.GetRegistryAlias();
+
+        if (_unavailableDrivers.TryGetValue(alias, out var provider))
+            throw new ProviderNotFoundException(provider, DbProviderFactories.GetProviderInvariantNames().ToArray());
 
         if (!_registrations.TryGetValue(alias, out var registration))
             throw new SchemeNotFoundException(alias, [.. _registrations.Keys]);

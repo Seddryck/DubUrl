@@ -15,6 +15,10 @@ public sealed class ProviderRegistration
     private readonly Dictionary<Type, object> _capabilities;
 
     public string Name { get; }
+    /// <summary>
+    /// Scheme aliases for this implementation. ADBC driver selections can be registered as
+    /// adbc+database+driver-id; include adbc+database on the registration for the default driver.
+    /// </summary>
     public IReadOnlyList<string> Aliases { get; }
     public string ProviderInvariantName { get; }
     public Func<DbProviderFactory?> ProviderFactory { get; }

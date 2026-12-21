@@ -87,6 +87,7 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
     public SchemeRegistry Build()
     {
         var registrations = new Dictionary<string, SchemeRegistration>(StringComparer.OrdinalIgnoreCase);
+        var unavailableDrivers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var optionTypes = _odbcLocatorOptions.OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
         var rootPath = _rootPath;
 
@@ -99,6 +100,8 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
             if (providerFactory is null)
             {
                 Debug.WriteLine($"Skipping provider '{provider.Name}' because '{provider.ProviderInvariantName}' is not registered.");
+                foreach (var alias in aliases.Where(IsExplicitAdbcDriverAlias))
+                    unavailableDrivers.Add(alias, provider.ProviderInvariantName);
                 continue;
             }
 
@@ -120,7 +123,7 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
                 registrations.Add(alias, schemeRegistration);
         }
 
-        return SchemeRegistry.FromRegistrations(registrations);
+        return SchemeRegistry.FromRegistrations(registrations, unavailableDrivers);
     }
 
     public IDialectRegistry BuildDialects()
@@ -131,6 +134,10 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
             active.GroupBy(provider => provider.Dialect.GetType()).ToDictionary(group => group.Key,
                 group => group.SelectMany(GetEffectiveAliases).Distinct().ToList()));
     }
+
+    private static bool IsExplicitAdbcDriverAlias(string alias)
+        => alias.StartsWith("adbc+", StringComparison.OrdinalIgnoreCase)
+            && alias.Count(c => c == '+') == 2;
 
     private string[] GetEffectiveAliases(ProviderRegistration provider)
         => provider.Aliases.Where(alias => ReferenceEquals(_aliases[alias], provider)).ToArray();
@@ -201,7 +208,7 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
         if (info.SchemaDiscovery is not null) registration.WithCapabilities(info.SchemaDiscovery);
         var configuration = info.ConnectionConfiguration;
         // Specialized ODBC mappers may omit the attribute. TLS is validated against the selected driver.
-        if (configuration?.Tls is null && info.ProviderInvariantName == "System.Data.Odbc")
+        if (configuration?.Tls is null && configuration?.ConfigureTls is null && info.ProviderInvariantName == "System.Data.Odbc")
             configuration = (configuration ?? new()).WithTls("Odbc");
         if (configuration is not null) registration.WithCapabilities(configuration);
         if (info.ReadOnlyConnection is not null) registration.WithCapabilities(info.ReadOnlyConnection);
