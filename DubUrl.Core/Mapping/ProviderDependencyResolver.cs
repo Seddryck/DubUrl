@@ -1,16 +1,16 @@
 using System.Reflection;
 using System.Runtime.Loader;
 
-namespace DubUrl.BulkCopy;
+namespace DubUrl.Mapping;
 
 /// <summary>Loads optional managed DLLs lazily, using the driver's context and explicit search directories.</summary>
 /// <remarks>No assemblies are loaded during construction. Native dependencies remain the driver's responsibility.</remarks>
-public sealed class BulkCopyDependencyResolver : IBulkCopyDependencyResolver
+public sealed class ProviderDependencyResolver
 {
-    public static BulkCopyDependencyResolver Default { get; } = new();
+    public static ProviderDependencyResolver Default { get; } = new();
     private readonly string[] searchDirectories;
 
-    public BulkCopyDependencyResolver(IEnumerable<string>? searchDirectories = null)
+    public ProviderDependencyResolver(IEnumerable<string>? searchDirectories = null)
         => this.searchDirectories = searchDirectories?.Select(Path.GetFullPath).Distinct().ToArray() ?? [];
 
     public IDisposable EnterScope(Assembly driverAssembly)
@@ -27,14 +27,10 @@ public sealed class BulkCopyDependencyResolver : IBulkCopyDependencyResolver
         ArgumentNullException.ThrowIfNull(driverAssembly);
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyName);
         ArgumentException.ThrowIfNullOrWhiteSpace(typeName);
-        Type? type = null;
-        this.Execute(driverAssembly, () =>
-        {
-            var context = AssemblyLoadContext.GetLoadContext(driverAssembly) ?? AssemblyLoadContext.Default;
-            var assembly = context.LoadFromAssemblyName(new AssemblyName(assemblyName));
-            type = assembly.GetType(typeName, throwOnError: true)!;
-        });
-        return type!;
+        using var scope = EnterScope(driverAssembly);
+        var context = AssemblyLoadContext.GetLoadContext(driverAssembly) ?? AssemblyLoadContext.Default;
+        var assembly = context.LoadFromAssemblyName(new AssemblyName(assemblyName));
+        return assembly.GetType(typeName, throwOnError: true)!;
     }
 
     private sealed class ResolutionScope : IDisposable

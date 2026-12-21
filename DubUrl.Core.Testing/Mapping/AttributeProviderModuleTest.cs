@@ -1,4 +1,3 @@
-using DubUrl.BulkCopy;
 using DubUrl.Locating.Options;
 using DubUrl.Mapping;
 using NUnit.Framework;
@@ -62,20 +61,6 @@ public class AttributeProviderModuleTest
             if (previous is null) DbProviderFactories.UnregisterFactory(invariant);
             else DbProviderFactories.RegisterFactory(invariant, previous);
         }
-    }
-
-    [Test]
-    public void AttributeModule_UsesOnlyDeclaredLazyBulkCopyAdapters()
-    {
-        var catalog = new RecordingCatalog();
-        new AttributeProviderModule(new AssemblyTypesProbe().Assemblies).Register(catalog);
-        var nativeAdapters = catalog.Providers.Where(provider => provider.BulkCopyProvider is not null).ToArray();
-        Assert.Multiple(() =>
-        {
-            Assert.That(nativeAdapters, Has.Length.EqualTo(2));
-            Assert.That(nativeAdapters.Single(provider => provider.Aliases.Contains("duck")).BulkCopyProvider, Is.TypeOf<LazyBulkCopyProvider>());
-            Assert.That(nativeAdapters.Single(provider => provider.Aliases.Contains("mssql")).BulkCopyProvider, Is.TypeOf<LazyBulkCopyProvider>());
-        });
     }
 
     [Test]

@@ -41,10 +41,7 @@ public class SchemeRegistry : ISchemeRegistry
             mapper.GetConnectivity(),
             mapper.GetParametrizer(),
             registration.ProviderFactory(mapper)
-        )
-        {
-            BulkCopyProvider = registration.BulkCopyProvider
-        };
+        );
     }
 
     public bool TryResolve(
@@ -119,13 +116,6 @@ public class SchemeRegistry : ISchemeRegistry
         where TCapability : class
     {
         var alias = scheme.GetRegistryAlias();
-        if (typeof(TCapability) == typeof(DubUrl.BulkCopy.IBulkCopyProvider)
-            && _registrations.TryGetValue(alias, out var bulkRegistration)
-            && bulkRegistration.BulkCopyProvider is TCapability bulkCopy)
-        {
-            capability = bulkCopy;
-            return true;
-        }
         if (_registrations.TryGetValue(alias, out var registration)
             && registration.Capabilities.TryGetValue(typeof(TCapability), out var value))
         {

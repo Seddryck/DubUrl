@@ -173,8 +173,7 @@ adapter and driver dependency closure; ODBC artifacts do not acquire these nativ
 
 ### Register and activate an adapter
 
-`ProviderRegistration.BulkCopyProvider` defaults to null and is copied into `ResolvedConnection`.
-`ConnectionUrl.BulkCopyProvider` exposes the selection to the shared factory. Explicit registrations
+The `DubUrl.BulkCopy` package owns the row bulk-copy contracts. The shared factory discovers the provider using `TryGetCapability<BulkCopyCapability>`. Explicit registrations
 can opt out by leaving the property null, including when reusing a native mapper.
 
 Provider families can declare optional support without linking an adapter assembly:
@@ -186,8 +185,7 @@ Provider families can declare optional support without linking an adapter assemb
 
 The non-inherited mapper attribute creates a `LazyBulkCopyProvider` for attribute-based and generated
 connector registration. Built-in registrations use the same deferred provider explicitly. Custom
-modules can set `BulkCopyProvider = new LazyBulkCopyProvider(assemblyName, typeName)` when constructing
-their registration, or supply a preconstructed `IBulkCopyProvider` when linking an adapter intentionally.
+modules can register `new BulkCopyCapability(new LazyBulkCopyProvider(assemblyName, typeName))` using `WithCapabilities()`, or wrap a preconstructed `IBulkCopyProvider` when linking an adapter intentionally.
 
 Registration and engine creation do not load the optional adapter. On `Write`, the deferred engine
 resolves its configured assembly/type in the actual driver's `AssemblyLoadContext`, activates the
@@ -272,7 +270,7 @@ ODBC or PostgreSQL bulk engine.
 The selected provider reads the files from the supplied path and loads them into an existing table.
 The provider defines the accepted path syntax, file formats, and retry behavior.
 
-Core defines `FileLoadCapability` and `IFileLoader`. An explicit provider module can opt in with
+DubUrl.BulkCopy defines `FileLoadCapability` and `IFileLoader`. An explicit provider module can opt in with
 `registration.WithCapabilities(new FileLoadCapability(loader))`. An attributed provider can declare
 `[FileLoad(typeof(MyFileLoader))]` on its mapper. File loading and reader-based `BulkCopy` are
 independent capabilities.
@@ -286,7 +284,7 @@ The provider implements `IArrowBulkCopyProvider`. Attributed mappers can use
 `[ArrowBulkCopy(typeof(MyArrowProvider))]` with a public parameterless provider
 constructor. Row-only connectors and Core require no Apache Arrow dependency.
 
-Applications can discover support independently of `IBulkCopyProvider`:
+Applications can discover support independently of `BulkCopyCapability`:
 
 ```csharp
 using DubUrl.Adbc;
@@ -316,7 +314,7 @@ and source or destination errors propagate to the caller. Transaction and
 partial-write behavior are provider-specific.
 
 When Arrow support is absent, applications can separately check
-`TryGetCapability<IBulkCopyProvider>` and use the existing row API with a
+`TryGetCapability<BulkCopyCapability>` and use the existing row API with a
 separately prepared IDataReader. Decide on the fallback before consuming the
 stream. An Arrow copy failure can leave a partially consumed stream and
 partially written destination.

@@ -116,8 +116,7 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
             var schemeRegistration = new SchemeRegistration(
                 CreateMapper,
                 _ => providerFactory,
-                provider.Capabilities,
-                provider.BulkCopyProvider);
+                provider.Capabilities);
 
             foreach (var alias in aliases)
                 registrations.Add(alias, schemeRegistration);
@@ -157,7 +156,7 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
                 return ProviderCatalogBuilder.ResolveRegisteredFactory(invariant)
                     ?? throw new ProviderNotFoundException(invariant, DbProviderFactories.GetProviderInvariantNames().ToArray());
             }
-            return new SchemeRegistration(pair.Value, ResolveFactory, new Dictionary<Type, object>(), null);
+            return new SchemeRegistration(pair.Value, ResolveFactory, new Dictionary<Type, object>());
         }, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -203,8 +202,7 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
                 if (mapper is BaseMapper baseMapper)
                     baseMapper.SetProviderMetadata(info.ProviderInvariantName, info.Database is null ? null : info.ConnectivityType);
                 return mapper;
-            })
-        { BulkCopyProvider = info.BulkCopyProvider };
+            });
         if (info.SchemaDiscovery is not null) registration.WithCapabilities(info.SchemaDiscovery);
         var configuration = info.ConnectionConfiguration;
         // Specialized ODBC mappers may omit the attribute. TLS is validated against the selected driver.
@@ -213,7 +211,6 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
         if (configuration is not null) registration.WithCapabilities(configuration);
         if (info.ReadOnlyConnection is not null) registration.WithCapabilities(info.ReadOnlyConnection);
         if (info.FileSecretConnection is not null) registration.WithCapabilities(info.FileSecretConnection);
-        if (info.FileLoad is not null) registration.WithCapabilities(info.FileLoad);
         if (info.OperatingSystemIdentity is not null) registration.WithCapabilities(info.OperatingSystemIdentity);
         if (info.Capabilities is not null) registration.WithCapabilities(info.Capabilities);
         return registration;
@@ -238,5 +235,4 @@ public sealed class ProviderCatalogBuilder : IProviderCatalogBuilder
 internal sealed record SchemeRegistration(
     Func<IMapper> MapperFactory,
     Func<IMapper?, DbProviderFactory> ProviderFactory,
-    IReadOnlyDictionary<Type, object> Capabilities,
-    DubUrl.BulkCopy.IBulkCopyProvider? BulkCopyProvider);
+    IReadOnlyDictionary<Type, object> Capabilities);
