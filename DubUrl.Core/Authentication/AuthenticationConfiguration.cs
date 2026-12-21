@@ -1,4 +1,6 @@
 using DubUrl.Parsing;
+using DubUrl.Mapping;
+using System.Data.Common;
 
 namespace DubUrl.Authentication;
 
@@ -84,6 +86,47 @@ internal static class AuthenticationConfiguration
         => CredentialOptions.Contains(key) || key == "encryptionkey" || key.StartsWith("oauth", StringComparison.Ordinal)
             || key.EndsWith("password", StringComparison.Ordinal) || key.EndsWith("token", StringComparison.Ordinal)
             || key.EndsWith("secret", StringComparison.Ordinal);
+
+    internal static void ValidateAccountRoute(AuthenticationContext context)
+    {
+        var family = OperatingSystemIdentityMappings.Family(context);
+        var unsupported = context.ProviderInvariantName switch
+        {
+            "Microsoft.Data.Sqlite" or "DuckDB.NET.Data" => true,
+            "System.Data.Odbc" => family is "duck" or "duckdb" or "txt" or "csv" or "tsv" || IsOfficeFile(family),
+            "System.Data.OleDb" => IsOfficeFile(family),
+            _ => false
+        };
+        if (unsupported)
+            throw new ConnectionAuthenticationException(AuthenticationDiagnosticCodes.UnsupportedAuthentication);
+    }
+
+    private static bool IsOfficeFile(string family)
+        => family is "accdb" or "access" or "msaccess" or "mdb" or "xls" or "xlsx" or "xlsb" or "xlsm";
+
+    internal static ResolvedConnection ApplyAccountMapping(ResolvedConnection resolved, ConnectionUri uri, AuthenticationContext context)
+    {
+        // Legacy mappings use empty strings to select integrated authentication. Runtime
+        // account credentials have already been checked for presence, including empty values.
+        if (context.ProviderInvariantName != "Microsoft.Data.SqlClient") return resolved;
+        try
+        {
+            // The mapping already supplies a provider-valid connection string. A delegating
+            // connection factory may only implement connection creation.
+            var builder = new DbConnectionStringBuilder { ConnectionString = resolved.ConnectionString };
+            builder.Remove("Trusted_Connection");
+            builder.Remove("UID");
+            builder.Remove("PWD");
+            builder["Integrated Security"] = false;
+            builder["User ID"] = uri.Username;
+            builder["Password"] = uri.Password;
+            return resolved with { ConnectionString = builder.ConnectionString };
+        }
+        catch
+        {
+            throw new ConnectionAuthenticationException(AuthenticationDiagnosticCodes.AuthenticationFailed);
+        }
+    }
 
     internal static ConnectionUri Apply(ConnectionUri uri, ConnectionAuthentication strategy, UsernamePasswordCredentials? credentials, AuthenticationContext context)
     {
