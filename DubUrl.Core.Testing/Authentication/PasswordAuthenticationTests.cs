@@ -45,6 +45,26 @@ public class PasswordAuthenticationTests
         Assert.That(new SqlConnectionStringBuilder(location.Parse()).IntegratedSecurity, Is.True);
     }
 
+    [TestCase("", "", false)]
+    [TestCase("alice", "sentinel", true)]
+    public async Task SqlServerAccountMappingSupportsConnectionOnlyFactory(string username, string password, bool asynchronous)
+    {
+        var factory = new Mock<DbProviderFactory>();
+        factory.Setup(f => f.CreateConnection()).Returns(() => new SqlConnection());
+        var observed = new Mock<ISchemeRegistry>();
+        observed.Setup(r => r.GetMapper(It.IsAny<SchemeKey>())).Returns((SchemeKey scheme) => registry.GetMapper(scheme));
+        observed.Setup(r => r.Resolve(It.IsAny<ConnectionUri>())).Returns((ConnectionUri uri) =>
+            registry.Resolve(uri) with { ProviderFactory = factory.Object });
+        var target = new ConnectionUrl("mssql://localhost/app", observed.Object)
+            .WithAuthentication(ConnectionAuthentication.UsernamePassword(username, password));
+        using var connection = asynchronous ? await target.ConnectAsync() : (DbConnection)target.Connect();
+        var builder = new SqlConnectionStringBuilder(connection.ConnectionString);
+        Assert.That(builder.IntegratedSecurity, Is.False);
+        Assert.That(builder.UserID, Is.EqualTo(username));
+        Assert.That(builder.Password, Is.EqualTo(password));
+        factory.Verify(f => f.CreateConnectionStringBuilder(), Times.Never);
+    }
+
     [TestCase("sqlite://./test.db")]
     [TestCase("duckdb://./test.db")]
     [TestCase("odbc+duckdb://./test.db")]

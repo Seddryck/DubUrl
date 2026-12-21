@@ -1,5 +1,6 @@
 using DubUrl.Parsing;
 using DubUrl.Mapping;
+using System.Data.Common;
 
 namespace DubUrl.Authentication;
 
@@ -110,8 +111,12 @@ internal static class AuthenticationConfiguration
         if (context.ProviderInvariantName != "Microsoft.Data.SqlClient") return resolved;
         try
         {
-            var builder = resolved.ProviderFactory.CreateConnectionStringBuilder()!;
-            builder.ConnectionString = resolved.ConnectionString;
+            // The mapping already supplies a provider-valid connection string. A delegating
+            // connection factory may only implement connection creation.
+            var builder = new DbConnectionStringBuilder { ConnectionString = resolved.ConnectionString };
+            builder.Remove("Trusted_Connection");
+            builder.Remove("UID");
+            builder.Remove("PWD");
             builder["Integrated Security"] = false;
             builder["User ID"] = uri.Username;
             builder["Password"] = uri.Password;
