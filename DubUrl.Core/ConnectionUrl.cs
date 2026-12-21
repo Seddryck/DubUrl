@@ -444,6 +444,8 @@ public class ConnectionUrl : BaseConnectionUrl
             SupportsFileSecretConnection = Registry.TryGetCapability<FileSecretConnectionCapability>(scheme, out _),
             OperatingSystemIdentityAdapter = identityAdapter
         };
+        if (RequiredAuthentication.Kind == ConnectionAuthenticationKind.UsernamePassword)
+            AuthenticationConfiguration.ValidateAccountRoute(context);
         RequiredAuthentication.ValidateContext(context);
         var requests = GetConfiguration(uri);
         RequiredAuthentication.ValidateConnectionConfiguration(
@@ -495,7 +497,10 @@ public class ConnectionUrl : BaseConnectionUrl
     private DbConnection CreateAuthenticatedConnection(ConnectionUri uri, UsernamePasswordCredentials? credentials, AuthenticationContext context)
     {
         // This transient structured mapping is deliberately never stored in BaseConnectionUrl.Result.
-        var resolved = ResolveConfiguredConnection(AuthenticationConfiguration.Apply(uri, RequiredAuthentication, credentials, context));
+        var authenticatedUri = AuthenticationConfiguration.Apply(uri, RequiredAuthentication, credentials, context);
+        var resolved = ResolveConfiguredConnection(authenticatedUri);
+        if (RequiredAuthentication.Kind == ConnectionAuthenticationKind.UsernamePassword)
+            resolved = AuthenticationConfiguration.ApplyAccountMapping(resolved, authenticatedUri, context);
         var connection = CreatePreparedConnection(resolved, uri);
         try
         {
@@ -518,6 +523,12 @@ public class ConnectionUrl : BaseConnectionUrl
         var connection = resolved.ProviderFactory.CreateConnection()
             ?? throw new ConnectionAuthenticationException(AuthenticationDiagnosticCodes.UnsupportedAuthentication);
         try { connection.ConnectionString = resolved.ConnectionString; return connection; }
+        catch (Exception exception) when (authentication?.Kind == ConnectionAuthenticationKind.UsernamePassword
+            && exception is not (OperationCanceledException or ConnectionAuthenticationException))
+        {
+            connection.Dispose();
+            throw new ConnectionAuthenticationException(AuthenticationDiagnosticCodes.AuthenticationFailed);
+        }
         catch { connection.Dispose(); throw; }
     }
 }

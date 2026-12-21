@@ -4,6 +4,8 @@ using DubUrl.Authentication;
 using DubUrl.Mapping;
 using DubUrl.Parsing;
 using Microsoft.Data.SqlClient;
+using Moq;
+using Moq.Protected;
 using MySqlConnector;
 using Npgsql;
 using NUnit.Framework;
@@ -22,7 +24,70 @@ public class PasswordAuthenticationTests
         DbProviderFactories.RegisterFactory("MySqlConnector", MySqlConnectorFactory.Instance);
         DbProviderFactories.RegisterFactory("NReco.PrestoAdo", NReco.PrestoAdo.PrestoDbFactory.Instance);
         DbProviderFactories.RegisterFactory("System.Data.Odbc", System.Data.Odbc.OdbcFactory.Instance);
+        DbProviderFactories.RegisterFactory("Microsoft.Data.Sqlite", Microsoft.Data.Sqlite.SqliteFactory.Instance);
+        DbProviderFactories.RegisterFactory("DuckDB.NET.Data", DuckDB.NET.Data.DuckDBClientFactory.Instance);
         registry = new ProviderCatalogBuilder().AddModule(new AttributeProviderModule(new AssemblyTypesProbe().Assemblies)).Build();
+    }
+
+    [TestCase("", "", false)]
+    [TestCase("", "", true)]
+    [TestCase("alice", "", false)]
+    [TestCase("", "sentinel", true)]
+    public async Task SqlServerAccountCredentialsNeverSelectIntegratedSecurity(string username, string password, bool asynchronous)
+    {
+        var location = new ConnectionUrl("mssql://localhost/app", registry);
+        var target = location.WithAuthentication(ConnectionAuthentication.UsernamePassword(username, password));
+        using var connection = asynchronous ? await target.ConnectAsync() : (DbConnection)target.Connect();
+        var builder = new SqlConnectionStringBuilder(connection.ConnectionString);
+        Assert.That(builder.IntegratedSecurity, Is.False);
+        Assert.That(builder.UserID, Is.EqualTo(username));
+        Assert.That(builder.Password, Is.EqualTo(password));
+        Assert.That(new SqlConnectionStringBuilder(location.Parse()).IntegratedSecurity, Is.True);
+    }
+
+    [TestCase("sqlite://./test.db")]
+    [TestCase("duckdb://./test.db")]
+    [TestCase("odbc+duckdb://./test.db")]
+    [TestCase("odbc+access://./test.accdb")]
+    [TestCase("odbc+xlsx://./test.xlsx")]
+    [TestCase("odbc+csv://./test.csv")]
+    [TestCase("odbc+tsv://./test.tsv")]
+    public void FileRoutesRejectAccountStrategyBeforeResolvingCredentials(string url)
+    {
+        var source = new RotatingSource();
+        var target = new ConnectionUrl(url, registry).WithAuthentication(ConnectionAuthentication.UsernamePassword(source));
+        Assert.That(() => target.ValidateAuthentication(), Throws.TypeOf<ConnectionAuthenticationException>()
+            .With.Property("Code").EqualTo(AuthenticationDiagnosticCodes.UnsupportedAuthentication));
+        Assert.That(() => target.Connect(), Throws.TypeOf<ConnectionAuthenticationException>()
+            .With.Property("Code").EqualTo(AuthenticationDiagnosticCodes.UnsupportedAuthentication));
+        Assert.That(async () => await target.ConnectAsync(), Throws.TypeOf<ConnectionAuthenticationException>()
+            .With.Property("Code").EqualTo(AuthenticationDiagnosticCodes.UnsupportedAuthentication));
+        Assert.That(source.Calls, Is.Zero);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RejectedAccountConfigurationDisposesConnectionAndRedactsProviderError(bool asynchronous)
+    {
+        var connection = new Mock<DbConnection>();
+        connection.SetupSet(c => c.ConnectionString = It.IsAny<string>())
+            .Throws(new ArgumentException("sentinel"));
+        var factory = new Mock<DbProviderFactory>();
+        factory.Setup(f => f.CreateConnectionStringBuilder()).Returns(() => new SqlConnectionStringBuilder());
+        factory.Setup(f => f.CreateConnection()).Returns(connection.Object);
+        var mapper = (BaseMapper)registry.GetMapper("mssql");
+        var catalog = new ProviderCatalogBuilder();
+        catalog.AddProvider(new ProviderRegistration("SQL Server", ["mssql"], "Microsoft.Data.SqlClient",
+            () => factory.Object, mapper.GetDialect(), mapper.GetParametrizer, _ => mapper));
+        var target = new ConnectionUrl("mssql://localhost/app", catalog.Build())
+            .WithAuthentication(ConnectionAuthentication.UsernamePassword("", "sentinel"));
+        var error = asynchronous
+            ? await Assert.ThrowsAsync<ConnectionAuthenticationException>(async () => await target.ConnectAsync())
+            : Assert.Throws<ConnectionAuthenticationException>(() => target.Connect());
+        Assert.That(error!.Code, Is.EqualTo(AuthenticationDiagnosticCodes.AuthenticationFailed));
+        Assert.That(error.ToString(), Does.Not.Contain("sentinel"));
+        Assert.That(error.InnerException, Is.Null);
+        connection.Protected().Verify("Dispose", Times.Once(), ItExpr.IsAny<bool>());
     }
 
     [TestCase("mssql://localhost/app")]
