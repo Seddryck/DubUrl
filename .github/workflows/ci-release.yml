@@ -451,9 +451,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { library: DubUrl.Adomd, ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8 }
-          - { library: DubUrl.OleDb, ref: 9408c880528ea18717b504d6004656ffccb0431b }
-          - { library: DubUrl.BulkCopy, ref: aa50b85aadfae8b4ec6af6071a7ed100642d5b5d }
+          - { library: DubUrl.Adomd, ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25 }
+          - { library: DubUrl.OleDb, ref: 229529b5378b0d461e89549621adbc3ead824553 }
+          - { library: DubUrl.BulkCopy, ref: 0a5d3bcb7427e60383b8df27b4864e2340fb510d }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1264,9 +1264,9 @@ jobs:
   qa-powerbidesktop:
     needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'workflow_dispatch' && inputs.provider_qa == 'powerbidesktop'
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
     with:
-      adomd-ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
+      adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25
       core-ref: ${{ github.sha }}
       suite: powerbidesktop
   qa-questdb:
@@ -1487,17 +1487,17 @@ jobs:
   qa-ssasmultidim:
     needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssasmultidim'))
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
     with:
-      adomd-ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
+      adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25
       core-ref: ${{ github.sha }}
       suite: ssasmultidim
   qa-ssastabular:
     needs: [version, validate-packages, qa-extension-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssastabular'))
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
+    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
     with:
-      adomd-ref: c5de04ff702e72165c1685707dd8b0e1b8d4d3c8
+      adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25
       core-ref: ${{ github.sha }}
       suite: ssastabular
   qa-ssasmultidim-status:
