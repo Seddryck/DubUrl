@@ -19,15 +19,20 @@ internal sealed class DatabaseCommandExecutor
     {
         using var lease = _source().Acquire();
         using var command = CreateCommand(commandProvider, lease.Handle);
-        return SqlErrorTranslation.Execute(command, () => consume(command));
+        var result = SqlErrorTranslation.Execute(command, () => consume(command));
+        OutputParameterBindings.Capture(command);
+        return result;
     }
 
     public T ExecuteReader<T>(ICommandProvider commandProvider, Func<IDataReader, T> consume)
     {
         using var lease = _source().Acquire();
         using var command = CreateCommand(commandProvider, lease.Handle);
-        using var reader = SqlErrorTranslation.Execute(command, command.ExecuteReader);
-        return SqlErrorTranslation.Execute(command, () => consume(reader));
+        T result;
+        using (var reader = SqlErrorTranslation.Execute(command, command.ExecuteReader))
+            result = SqlErrorTranslation.Execute(command, () => consume(reader));
+        OutputParameterBindings.Capture(command);
+        return result;
     }
 
     public IDbCommand PrepareOwnedCommand(ICommandProvider commandProvider)
@@ -151,7 +156,9 @@ internal sealed class DatabaseCommandExecutor
     {
         await using var lease = await _source().AcquireAsync(cancellationToken).ConfigureAwait(false);
         await using var command = CreateDbCommand(commandProvider, lease.Connection);
-        return await SqlErrorTranslation.ExecuteAsync(command, () => consume(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var result = await SqlErrorTranslation.ExecuteAsync(command, () => consume(command, cancellationToken), cancellationToken).ConfigureAwait(false);
+        OutputParameterBindings.Capture(command);
+        return result;
     }
 
     public async Task<T> ExecuteReaderAsync<T>(
@@ -161,20 +168,30 @@ internal sealed class DatabaseCommandExecutor
     {
         await using var lease = await _source().AcquireAsync(cancellationToken).ConfigureAwait(false);
         await using var command = CreateDbCommand(commandProvider, lease.Connection);
-        await using var reader = await SqlErrorTranslation.ExecuteAsync(command, () => command.ExecuteReaderAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        return await SqlErrorTranslation.ExecuteAsync(command, () => consume(reader, cancellationToken), cancellationToken).ConfigureAwait(false);
+        T result;
+        await using (var reader = await SqlErrorTranslation.ExecuteAsync(command, () => command.ExecuteReaderAsync(cancellationToken), cancellationToken).ConfigureAwait(false))
+            result = await SqlErrorTranslation.ExecuteAsync(command, () => consume(reader, cancellationToken), cancellationToken).ConfigureAwait(false);
+        OutputParameterBindings.Capture(command);
+        return result;
     }
 
     public IEnumerable<T> Stream<T>(ICommandProvider commandProvider, Func<IDataReader, T> project)
     {
         using var lease = _source().Acquire();
         using var command = CreateCommand(commandProvider, lease.Handle);
-        using var reader = SqlErrorTranslation.Execute(command, command.ExecuteReader);
-
-        Func<bool> read = reader.Read;
-        Func<T> readRow = () => project(reader);
-        while (SqlErrorTranslation.Execute(command, read))
-            yield return SqlErrorTranslation.Execute(command, readRow);
+        var reader = SqlErrorTranslation.Execute(command, command.ExecuteReader);
+        try
+        {
+            Func<bool> read = reader.Read;
+            Func<T> readRow = () => project(reader);
+            while (SqlErrorTranslation.Execute(command, read))
+                yield return SqlErrorTranslation.Execute(command, readRow);
+        }
+        finally
+        {
+            reader.Dispose();
+            OutputParameterBindings.Capture(command);
+        }
     }
 
     public async IAsyncEnumerable<T> StreamAsync<T>(
@@ -184,12 +201,19 @@ internal sealed class DatabaseCommandExecutor
     {
         await using var lease = await _source().AcquireAsync(cancellationToken).ConfigureAwait(false);
         await using var command = CreateDbCommand(commandProvider, lease.Connection);
-        await using var reader = await SqlErrorTranslation.ExecuteAsync(command, () => command.ExecuteReaderAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-
-        Func<Task<bool>> read = () => reader.ReadAsync(cancellationToken);
-        Func<T> readRow = () => project(reader);
-        while (await SqlErrorTranslation.ExecuteAsync(command, read, cancellationToken).ConfigureAwait(false))
-            yield return SqlErrorTranslation.Execute(command, readRow, cancellationToken);
+        var reader = await SqlErrorTranslation.ExecuteAsync(command, () => command.ExecuteReaderAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            Func<Task<bool>> read = () => reader.ReadAsync(cancellationToken);
+            Func<T> readRow = () => project(reader);
+            while (await SqlErrorTranslation.ExecuteAsync(command, read, cancellationToken).ConfigureAwait(false))
+                yield return SqlErrorTranslation.Execute(command, readRow, cancellationToken);
+        }
+        finally
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+            OutputParameterBindings.Capture(command);
+        }
     }
 
     private IDbCommand CreateCommand(ICommandProvider commandProvider, IDbConnection connection)

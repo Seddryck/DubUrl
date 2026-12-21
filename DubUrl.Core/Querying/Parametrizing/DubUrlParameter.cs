@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -12,6 +12,10 @@ public abstract class DubUrlParameter
 {
     public object? Value { get; protected set; }
     public string Name { get; }
+    public ParameterDirection Direction { get; init; } = ParameterDirection.Input;
+
+    internal void SetOutputValue(object? value)
+        => Value = value is DBNull ? null : value;
 
     public DubUrlParameter(string name)
         => Name = name;

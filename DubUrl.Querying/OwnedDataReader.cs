@@ -106,6 +106,7 @@ public sealed class OwnedDataReader : DbDataReader
         try
         {
             await ConnectionSource.DisposeConnectionAsync(_reader, asynchronous).ConfigureAwait(false);
+            OutputParameterBindings.Capture(_command);
         }
         finally
         {
