@@ -1,4 +1,4 @@
-﻿using DubUrl.Mapping;
+using DubUrl.Mapping;
 using DubUrl.Querying.Dialects;
 using DubUrl.Querying.Parametrizing;
 using System;
@@ -20,7 +20,7 @@ public class EmbeddedResourceCommand: ICommandProvider
     public EmbeddedResourceCommand(string basePath, IQueryLogger queryLogger)
         : this(new EmbeddedResourceManager(Assembly.GetCallingAssembly()), basePath, queryLogger) { }
 
-    internal EmbeddedResourceCommand(IResourceManager resourceManager, string basePath, IQueryLogger queryLogger)
+    public EmbeddedResourceCommand(IResourceManager resourceManager, string basePath, IQueryLogger queryLogger)
         => (BasePath, ResourceManager) = (basePath, resourceManager);
 
     public string Read(IDialect dialect, IConnectivity connectivity)

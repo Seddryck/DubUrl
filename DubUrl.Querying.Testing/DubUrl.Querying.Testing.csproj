@@ -38,4 +38,10 @@
     <Compile Include="../DubUrl.Testing.Shared/QueryConnectionRig.cs" Link="Fixtures/QueryConnectionRig.cs" />
     <Compile Include="../DubUrl.Testing.Shared/TypedTemplateApiAssertions.cs" Link="Fixtures/TypedTemplateApiAssertions.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="GeneratedQueries/*.sql" />
+    <ProjectReference Include="../DubUrl.Analyzers/DubUrl.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <Analyzer Include="../DubUrl.Analyzers/bin/$(Configuration)/netstandard2.0/YamlDotNet.dll" />
+  </ItemGroup>
+  <Import Project="../DubUrl.Querying/buildTransitive/DubUrl.Querying.targets" />
 </Project>

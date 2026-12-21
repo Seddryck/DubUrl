@@ -221,3 +221,21 @@ public class DubUrlParameterBinary : DubUrlParameter<byte[]?>
     public DubUrlParameterBinary(string name) : base(name) { }
     public DubUrlParameterBinary(string name, byte[]? value) : base(name, value) { }
 }
+
+public sealed class DubUrlParameterStringAnsiSized : DubUrlParameterStringAnsi, IParameterSizable
+{
+    public int Size { get; }
+    public DubUrlParameterStringAnsiSized(string name, int size, string? value) : base(name, value) => Size = size;
+}
+
+public sealed class DubUrlParameterStringUnicodeSized : DubUrlParameterStringUnicode, IParameterSizable
+{
+    public int Size { get; }
+    public DubUrlParameterStringUnicodeSized(string name, int size, string? value) : base(name, value) => Size = size;
+}
+
+public sealed class DubUrlParameterBinarySized : DubUrlParameterBinary, IParameterSizable
+{
+    public int Size { get; }
+    public DubUrlParameterBinarySized(string name, int size, byte[]? value) : base(name, value) => Size = size;
+}
