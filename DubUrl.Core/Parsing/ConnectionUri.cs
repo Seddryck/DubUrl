@@ -63,6 +63,14 @@ public sealed class ConnectionUri : IEquatable<ConnectionUri>
     internal ConnectionUri WithProviderScheme()
         => Scheme.RequiresTls ? Copy(Scheme.ProviderScheme, Options) : this;
 
+    internal ConnectionUri WithoutAdbcDriverHint()
+    {
+        if (Scheme.GetRegistryAlias().StartsWith("adbc+", StringComparison.OrdinalIgnoreCase)
+            && Scheme.Parts.Count == 3)
+            return Copy(new SchemeKey(Scheme.GetRegistryAlias().Split('+').Take(2)), Options);
+        return this;
+    }
+
     private ConnectionUri Copy(SchemeKey scheme, IReadOnlyDictionary<string, string> options)
         => new()
         {

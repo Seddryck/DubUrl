@@ -58,6 +58,16 @@ public sealed class SchemeKey : IEquatable<SchemeKey>
             : aliases.Contains("adbc", StringComparer.OrdinalIgnoreCase) ? "adbc"
             : throw new ArgumentOutOfRangeException(nameof(Parts));
 
+        // ADBC implementations register separate, extensible scheme aliases. Retain the
+        // full selector so an unknown or conflicting hint cannot resolve to the default.
+        if (Is(main, "adbc") && aliases.Count > 2)
+        {
+            var ordered = aliases.ToList();
+            ordered.RemoveAt(ordered.FindIndex(x => Is(x, main)));
+            ordered.Insert(0, main);
+            return string.Join('+', ordered);
+        }
+
         var second = aliases.FirstOrDefault(x => !x.Equals(main, StringComparison.OrdinalIgnoreCase));
         return string.IsNullOrEmpty(second) ? main : $"{main}+{second}";
     }

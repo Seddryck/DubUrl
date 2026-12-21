@@ -22,11 +22,13 @@ public sealed class ConnectionConfigurationCapability
     public string? MaxLifetime { get; init; }
     public string? TimeZone { get; init; }
     public string? Tls { get; init; }
+    /// <summary>Provider-specific enforcement of required TLS, including certificate and hostname verification.</summary>
+    public Action<DbConnectionStringBuilder, ConnectionEncryption>? ConfigureTls { get; init; }
     internal bool SupportsHttpsTransport => Tls == "Trino";
 
     internal ConnectionConfigurationCapability WithTls(string mapping)
         => new(applicationName, pooling, minPoolSize, maxPoolSize, connectionTimeout, commandTimeout)
-        { IdleTimeout = IdleTimeout, MaxLifetime = MaxLifetime, TimeZone = TimeZone, Tls = mapping };
+        { IdleTimeout = IdleTimeout, MaxLifetime = MaxLifetime, TimeZone = TimeZone, Tls = mapping, ConfigureTls = ConfigureTls };
 
     internal bool Supports(ConnectionConfigurationRequest request)
         => request.Option switch
@@ -41,7 +43,7 @@ public sealed class ConnectionConfigurationCapability
             ConnectionConfigurationOption.ConnectionTimeout => connectionTimeout is not null,
             ConnectionConfigurationOption.CommandTimeout => commandTimeout is not null,
             ConnectionConfigurationOption.TimeZone => TimeZone is not null,
-            ConnectionConfigurationOption.Encryption => Tls is not null,
+            ConnectionConfigurationOption.Encryption => Tls is not null || ConfigureTls is not null,
             _ => false
         };
 
@@ -56,7 +58,10 @@ public sealed class ConnectionConfigurationCapability
                 var mapping = RequiredKeyword(TimeZone);
                 if (!mapping.StartsWith("sql:", StringComparison.Ordinal)) builder[mapping] = request.Value;
                 break;
-            case ConnectionConfigurationOption.Encryption: NativeEncryption.Apply(Tls, builder, (ConnectionEncryption)request.Value); break;
+            case ConnectionConfigurationOption.Encryption:
+                if (ConfigureTls is not null) ConfigureTls(builder, (ConnectionEncryption)request.Value);
+                else NativeEncryption.Apply(Tls, builder, (ConnectionEncryption)request.Value);
+                break;
             case ConnectionConfigurationOption.Pooling: ApplyPooling(builder, (ConnectionPoolingOptions)request.Value); break;
             default: throw new ArgumentOutOfRangeException(nameof(request));
         }
