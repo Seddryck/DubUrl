@@ -84,6 +84,13 @@ jobs:
         name: consumer-test-packages
         path: artifacts/consumer-feed/*.nupkg
         if-no-files-found: error
+  qa-oledb-unit:
+    name: OLE DB downstream unit tests
+    needs: [version, consumer-test-packages]
+    uses: ./.github/workflows/qa-oledb-unit.yml
+    with:
+      core-version: ${{ needs.version.outputs.semver }}
+      provider-version: '0.80.0'
   linux-tests:
     needs: [version, consumer-test-packages]
     name: Linux ${{ matrix.name }} tests (net10.0)
