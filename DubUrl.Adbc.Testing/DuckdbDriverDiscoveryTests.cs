@@ -318,7 +318,7 @@ public partial class DuckdbDriverDiscoveryTests
         var definition = new DubUrl.Core.ProviderPacks.ConnectorDefinition
         {
             Provider = "duckdb-adbc", Version = "0.0.0", DubUrlApiRange = "[0.0.0,1.0.0)",
-            Assembly = family + ".dll", ImplementationAssemblies = [family + ".dll"],
+            Assembly = family + ".dll", ImplementationAssemblies = [family + ".dll", Provider + ".dll"],
             Driver = Provider,
             Databases = [new("DuckDB", ["adbc+duck", "adbc+duckdb"])],
             TargetFrameworks = ["net8.0", "net9.0", "net10.0"], RuntimeIdentifiers = []

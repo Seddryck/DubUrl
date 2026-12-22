@@ -1,0 +1,98 @@
+name: ADOMD provider QA against coordinated candidates
+on:
+  workflow_call:
+    inputs:
+      adomd-ref:
+        required: true
+        type: string
+      core-version:
+        required: true
+        type: string
+      provider-version:
+        required: true
+        type: string
+      suite:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  provider-qa:
+    runs-on: windows-latest
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Adomd
+          ref: ${{ inputs.adomd-ref }}
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 6d6d7afe3526e54d4ed47dc54323fd790e224bfc
+          path: .qa-providers
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: .qa-core
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.416
+            9.0.308
+            10.0.401
+      - uses: actions/download-artifact@v7
+        with:
+          name: consumer-test-packages
+          path: .qa-core/artifacts/consumer-feed
+      - name: Configure coordinated candidate feed
+        shell: pwsh
+        env:
+          CORE_VERSION: ${{ inputs.core-version }}
+          PROVIDER_VERSION: ${{ inputs.provider-version }}
+          SUITE: ${{ inputs.suite }}
+        run: |
+          if ($env:SUITE -notin @('ssastabular', 'ssasmultidim', 'powerbidesktop')) { throw 'Unsupported QA suite.' }
+          ./.qa-core/build/Configure-ConsumerCandidateFeed.ps1 -CoreVersion $env:CORE_VERSION -ProviderVersion $env:PROVIDER_VERSION
+          Copy-Item .qa-core/NuGet.Config NuGet.Config -Force
+          "RestoreConfigFile=$(Join-Path (Get-Location) 'NuGet.Config')" >> $env:GITHUB_ENV
+          "DubUrlVersion=$env:CORE_VERSION" >> $env:GITHUB_ENV
+      - name: Install Analysis Services and AdventureWorks
+        if: inputs.suite != 'powerbidesktop'
+        uses: ./.github/actions/setup-ssas-qa
+        with:
+          mode: ${{ inputs.suite == 'ssastabular' && 'tabular' || 'multidim' }}
+      - name: Run provider QA
+        shell: pwsh
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          switch ($env:SUITE) {
+            'ssastabular' { ./QA/DubUrl.QA/SsasTabular/deploy-ssastabular-test-env.ps1 }
+            'ssasmultidim' { ./QA/DubUrl.QA/SsasMultidim/deploy-ssasmultidim-test-env.ps1 }
+            'powerbidesktop' { ./QA/DubUrl.QA/PowerBiDesktop/deploy-powerbidesktop-test-env.ps1 -force }
+          }
+      - name: Verify MDX cells and scoped member lookup
+        if: inputs.suite == 'ssasmultidim'
+        shell: pwsh
+        env:
+          DUBURL_ADOMD_TEST_CONNECTION: 'Data Source=localhost\multidim;Initial Catalog=AdventureWorks;Locale Identifier=1033'
+        run: |
+          dotnet test DubUrl.Adomd.Testing/DubUrl.Adomd.Testing.csproj -c Release -f net10.0 --filter 'FullyQualifiedName~ExecuteCellSet_AdventureWorks|FullyQualifiedName~GetLevelMembers_AdventureWorks|FullyQualifiedName~GetMemberChildren_AdventureWorks' --logger "trx;LogFileName=adomd-adventureworks.trx" --results-directory .test-results/ssasmultidim
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          [xml] $results = Get-Content .test-results/ssasmultidim/adomd-adventureworks.trx -Raw
+          if ([int] $results.TestRun.ResultSummary.Counters.passed -ne 3) { throw 'The three ADOMD AdventureWorks tests did not all pass.' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-${{ inputs.suite }}-results-${{ github.sha }}
+          path: .test-results/${{ inputs.suite }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qa-${{ inputs.suite }}-bundle-${{ github.sha }}
+          path: Providers/Adomd/*/bin/qa/${{ inputs.suite }}/*/**
+          include-hidden-files: true
+          if-no-files-found: error

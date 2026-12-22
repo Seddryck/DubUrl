@@ -1,18 +1,88 @@
 name: OLE DB downstream unit tests
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      core-version:
+        type: string
+        required: true
+      provider-version:
+        type: string
+        required: true
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: qa-oledb-unit-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  prepare:
+    # Ordinary PR/main runs reuse the consumer package artifact of the calling Core CI.
+    if: inputs.core-version == ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.BulkCopy
+          ref: f1fecafb468716d23ba1f27bf1b422102e1b262e
+          path: .qa-bulkcopy
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.Providers
+          ref: 6d6d7afe3526e54d4ed47dc54323fd790e224bfc
+          path: .qa-providers
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.401
+      - name: Pack coordinated candidates
+        shell: pwsh
+        run: ./build/Prepare-ConsumerCandidates.ps1 -CoreVersion 0.91.0 -ProviderVersion 0.80.0 -BulkCopyRoot .qa-bulkcopy -ProviderRoot .qa-providers
+      - uses: actions/upload-artifact@v7
+        with:
+          name: consumer-test-packages
+          path: artifacts/consumer-feed/*.nupkg
+          if-no-files-found: error
   unit:
-    uses: Seddryck/DubUrl.OleDb/.github/workflows/candidate-unit.yml@229529b5378b0d461e89549621adbc3ead824553
-    with:
-      oledb-ref: 229529b5378b0d461e89549621adbc3ead824553
-      core-ref: ${{ github.sha }}
+    needs: prepare
+    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { framework: net8.0, sdk: 8.0.416 }
+          - { framework: net9.0, sdk: 9.0.308 }
+          - { framework: net10.0, sdk: 10.0.401 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: Seddryck/DubUrl.OleDb
+          ref: 229529b5378b0d461e89549621adbc3ead824553
+          path: .qa-oledb
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: consumer-test-packages
+          path: artifacts/consumer-feed
+      - name: Configure coordinated candidate feed
+        shell: pwsh
+        env:
+          CORE_VERSION: ${{ inputs.core-version || '0.91.0' }}
+          PROVIDER_VERSION: ${{ inputs.provider-version || '0.80.0' }}
+        run: ./build/Configure-ConsumerCandidateFeed.ps1 -CoreVersion $env:CORE_VERSION -ProviderVersion $env:PROVIDER_VERSION
+      - name: Test OLE DB against coordinated candidates
+        shell: pwsh
+        env:
+          CORE_VERSION: ${{ inputs.core-version || '0.91.0' }}
+        run: |
+          dotnet test .qa-oledb/DubUrl.OleDb.Testing/DubUrl.OleDb.Testing.csproj -c Release -f ${{ matrix.framework }} "-p:DubUrlVersion=$env:CORE_VERSION" -p:Version=0.90.0-candidate --logger trx --results-directory artifacts/oledb-results
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: oledb-test-${{ matrix.framework }}
+          path: artifacts/oledb-results
+          if-no-files-found: error

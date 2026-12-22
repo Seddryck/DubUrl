@@ -45,13 +45,18 @@ public class TlsSchemeTests
         var registry = Registry(typeof(TrinoMapper), PrestoDbFactory.Instance);
         var endpoint = $"://trino.example{port}/catalog/schema";
         var expected = new ConnectionUrl("trino" + endpoint + "?UseSsl=true", registry).Parse();
+        static string[] Settings(string connectionString)
+        {
+            var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            return builder.Keys.Cast<string>().Select(key => $"{key}={builder[key]}").ToArray();
+        }
 
         Assert.Multiple(() =>
         {
             Assert.That(registry.CanHandle("trino+https"), Is.True);
-            Assert.That(new ConnectionUrl("trino+tls" + endpoint, registry).Parse(), Is.EqualTo(expected).IgnoreCase);
-            Assert.That(new ConnectionUrl("trino+http+tls" + endpoint, registry).Parse(), Is.EqualTo(expected).IgnoreCase);
-            Assert.That(new ConnectionUrl("trino+https" + endpoint, registry).Parse(), Is.EqualTo(expected).IgnoreCase);
+            Assert.That(Settings(new ConnectionUrl("trino+tls" + endpoint, registry).Parse()), Is.EquivalentTo(Settings(expected)).IgnoreCase);
+            Assert.That(Settings(new ConnectionUrl("trino+http+tls" + endpoint, registry).Parse()), Is.EquivalentTo(Settings(expected)).IgnoreCase);
+            Assert.That(Settings(new ConnectionUrl("trino+https" + endpoint, registry).Parse()), Is.EquivalentTo(Settings(expected)).IgnoreCase);
             Assert.That(bool.Parse((string)new DbConnectionStringBuilder { ConnectionString = expected }["UseSsl"]), Is.True);
         });
     }

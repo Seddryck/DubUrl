@@ -10,6 +10,7 @@
     <PackageReference Include="DubUrl.Provider.Db2" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Drill" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.DuckDb" Version="$(DubUrlProviderVersion)" />
+    <PackageReference Include="DubUrl.Provider.DuckDb.Adbc" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Excel" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.FirebirdSql" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.MySql" Version="$(DubUrlProviderVersion)" />

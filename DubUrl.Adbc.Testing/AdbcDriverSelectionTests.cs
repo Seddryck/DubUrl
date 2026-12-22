@@ -107,7 +107,7 @@ public class AdbcDriverSelectionTests
         var connection = new Mock<NativeConnection>();
         var statement = new Mock<AdbcStatement>();
         statement.SetupAllProperties();
-        var schema = new Schema.Builder().Field(new Field("value", Int64Type.Default, false)).Build();
+        var schema = new Apache.Arrow.Schema.Builder().Field(new Field("value", Int64Type.Default, false)).Build();
         statement.Setup(x => x.ExecuteQuery()).Returns(() =>
         {
             var stream = new Mock<IArrowArrayStream>();

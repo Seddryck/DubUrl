@@ -97,7 +97,7 @@ public class ProviderCatalogBuilderTest
 
     [TestCase("mssql", "odbc+mssql")]
     [TestCase("duck", "odbc+duck")]
-    public void BuiltInRegistrations_OnlyNativeTransportOptsIntoBulkCopy(string nativeAlias, string odbcAlias)
+    public void BuiltInRegistrations_ShareDialectAcrossTransports(string nativeAlias, string odbcAlias)
     {
         var registrations = new System.Collections.Generic.List<ProviderRegistration>();
         var catalog = new Mock<IProviderCatalogBuilder>();
@@ -107,12 +107,7 @@ public class ProviderCatalogBuilderTest
         var native = registrations.Single(x => x.Aliases.Contains(nativeAlias));
         var odbc = registrations.Single(x => x.Aliases.Contains(odbcAlias));
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(native.Dialect, Is.SameAs(odbc.Dialect));
-            Assert.That(native.BulkCopyProvider, Is.Not.Null);
-            Assert.That(odbc.BulkCopyProvider, Is.Null);
-        });
+        Assert.That(native.Dialect, Is.SameAs(odbc.Dialect));
     }
 
     [Test]

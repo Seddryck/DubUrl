@@ -126,12 +126,12 @@ public class RegistryConstructionTest
     }
 
     [Test]
-    public void AutoDiscovery_IsIdempotent_AndRetainsBulkCopyCapabilities()
+    public void AutoDiscovery_IsIdempotent()
     {
         DbProviderFactories.RegisterFactory("Microsoft.Data.SqlClient", Microsoft.Data.SqlClient.SqlClientFactory.Instance);
         var registry = new ProviderCatalogBuilder().AddApplicationProviders().AddApplicationProviders().Build();
         var url = new ConnectionUrl("mssql://localhost/demo", registry);
-        Assert.That(url.BulkCopyProvider, Is.Not.Null);
+        Assert.That(url.ProviderName, Is.EqualTo("Microsoft.Data.SqlClient"));
     }
 
     private static ProviderRegistration Registration(string invariant,

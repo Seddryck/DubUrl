@@ -28,7 +28,7 @@ public sealed class ArrowBulkCopyTests
         var stream = new Mock<IArrowArrayStream>(MockBehavior.Strict);
 
         Assert.That(url.TryGetCapability<ArrowBulkCopyCapability>(out var capability), Is.EqualTo(arrow));
-        Assert.That(url.TryGetCapability<IBulkCopyProvider>(out _), Is.EqualTo(rows));
+        Assert.That(url.TryGetCapability<BulkCopyCapability>(out _), Is.EqualTo(rows));
         if (arrow)
         {
             Assert.That(capability!.Provider, Is.SameAs(provider.Object));
@@ -110,8 +110,9 @@ public sealed class ArrowBulkCopyTests
         var factory = new Mock<DbProviderFactory>();
         factory.Setup(x => x.CreateConnectionStringBuilder()).Returns(new DbConnectionStringBuilder());
         var registration = new ProviderRegistration("Test", ["test"], "Test", () => factory.Object,
-            Mock.Of<IDialect>(), Mock.Of<IParametrizer>, _ => Mock.Of<IMapper>())
-        { BulkCopyProvider = rows };
+            Mock.Of<IDialect>(), Mock.Of<IParametrizer>, _ => Mock.Of<IMapper>());
+        if (rows is not null)
+            registration.WithCapabilities(new BulkCopyCapability(rows));
         if (arrow is not null)
             registration.WithCapabilities(new ArrowBulkCopyCapability(arrow));
         var catalog = new ProviderCatalogBuilder();

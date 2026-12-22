@@ -44,7 +44,7 @@ public class BaseConnectionUrl
     internal BaseConnectionUrl(string url, IParser parser, ISchemeRegistry builder)
         => (RawUrl, Parser, Registry) = (url, parser, builder);
 
-    protected internal DbProviderFactory GetProviderFactory()
+    public DbProviderFactory GetProviderFactory()
             => Result.ProviderFactory;
 
     private ResolvedConnection ParseDetail()
@@ -53,12 +53,11 @@ public class BaseConnectionUrl
     protected virtual ResolvedConnection ResolveConnection(ConnectionUri connectionUri)
         => TlsScheme.Resolve(connectionUri, Registry, Registry.Resolve);
 
-    public bool TryGetCapability<TCapability>(out TCapability? capability) where TCapability : class
+    public virtual bool TryGetCapability<TCapability>(out TCapability? capability) where TCapability : class
         => Registry.TryGetCapability(Parser.Parse(RawUrl).Scheme.ProviderScheme, out capability);
 
     public string Parse() => Result.ConnectionString;
     public virtual IDialect Dialect => Result.Dialect;
-    public virtual DubUrl.BulkCopy.IBulkCopyProvider? BulkCopyProvider => Result.BulkCopyProvider;
     public virtual IConnectivity Connectivity => Result.Connectivity;
     public virtual IParametrizer Parametrizer => Result.Parametrizer;
 }

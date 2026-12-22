@@ -27,14 +27,6 @@ public class ConnectionUrl : BaseConnectionUrl
     public override IDialect Dialect => HasAuthentication ? Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetDialect() : base.Dialect;
     public override IConnectivity Connectivity => HasAuthentication ? Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetConnectivity() : base.Connectivity;
     public override IParametrizer Parametrizer => HasAuthentication ? Registry.GetMapper(Parser.Parse(RawUrl).Scheme.ProviderScheme).GetParametrizer() : base.Parametrizer;
-    public override DubUrl.BulkCopy.IBulkCopyProvider? BulkCopyProvider
-    {
-        get
-        {
-            if (!HasAuthentication) return base.BulkCopyProvider;
-            return TryGetCapability<DubUrl.BulkCopy.IBulkCopyProvider>(out var provider) ? provider : null;
-        }
-    }
 
     public ConnectionUrl WithAuthentication(ConnectionAuthentication strategy)
     {

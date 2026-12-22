@@ -23,6 +23,7 @@ var selections = rows.Select(row =>
     string Value(string name) => row.GetProperty(name).GetString()!;
     var mapping = AttributeProviderModule.SelectMapping(mappings, Value("databaseScheme"), Value("technology"));
     var implementations = new[] { "DubUrl.Provider." + Value("family") + ".dll" }
+        .Append(mapping.MapperType.Assembly.GetName().Name + ".dll")
         .Concat(Value("technology") == "System.Data.Odbc" ? new[] { "DubUrl.Provider.Odbc.dll" }
             : Value("technology") == "System.Data.OleDb" ? new[] { "DubUrl.OleDb.dll" } : Array.Empty<string>()).Distinct().ToArray();
     return new { Row = row, Mapping = mapping, Implementations = implementations,

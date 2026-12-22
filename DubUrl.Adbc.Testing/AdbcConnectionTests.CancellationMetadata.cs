@@ -70,7 +70,7 @@ public partial class AdbcConnectionTests
         using var cancellation = new CancellationTokenSource();
         var error = new Exception("query cancelled");
         var stream = ReturnTrackedStream();
-        stream.SetupGet(x => x.Schema).Returns(new Schema.Builder().Field(new Field("value", Int64Type.Default, true)).Build());
+        stream.SetupGet(x => x.Schema).Returns(new Apache.Arrow.Schema.Builder().Field(new Field("value", Int64Type.Default, true)).Build());
         stream.Setup(x => x.ReadNextRecordBatchAsync(It.IsAny<CancellationToken>())).Returns(() =>
         {
             cancellation.Cancel();
@@ -101,7 +101,7 @@ public partial class AdbcConnectionTests
     public async Task ReaderMetadata_UsesArrowTypeWithoutFetchingRows()
     {
         var stream = ReturnTrackedStream();
-        stream.SetupGet(x => x.Schema).Returns(new Schema.Builder()
+        stream.SetupGet(x => x.Schema).Returns(new Apache.Arrow.Schema.Builder()
             .Field(new Field("value", Int64Type.Default, true)).Build());
         await using var url = new DatabaseUrl("adbc+duckdb://");
         await using var result = await url.QueryAsync("SELECT value", representation: QueryRepresentation.DataReader);

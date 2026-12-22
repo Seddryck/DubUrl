@@ -1,5 +1,5 @@
 using System.Data.Common;
-using DubUrl.BulkCopy;
+using DubUrl.Mapping;
 using DubUrl.Parsing;
 
 namespace DubUrl.Authentication;
@@ -23,7 +23,7 @@ public sealed class FileSecretConnectionCapability(string optionName, string ass
 
     internal DbConnection Create(DbProviderFactory provider, string connectionString, FileSecretCredentials? credentials)
     {
-        var dependencies = BulkCopyDependencyResolver.Default;
+        var dependencies = ProviderDependencyResolver.Default;
         using var scope = dependencies.EnterScope(provider.GetType().Assembly);
         var type = dependencies.ResolveType(provider.GetType().Assembly, assemblyName, typeName);
         var adapter = Activator.CreateInstance(type) as IFileSecretConnectionFactory

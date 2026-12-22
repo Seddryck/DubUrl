@@ -3,7 +3,7 @@
     <PackageReference Include="DubUrl.Schema" Version="[$(SchemaPackageVersion)]" />
     <PackageReference Include="DuckDB.NET.Bindings.Full" Version="1.5.6" />
     <PackageReference Include="DuckDB.NET.Data" Version="1.5.6" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
     <PackageReference Include="Microsoft.AnalysisServices.AdomdClient" Version="19.117.0" />
     <PackageReference Include="NReco.PrestoAdo" Version="1.1.0" />
@@ -59,6 +59,7 @@
     <PackageReference Include="DubUrl.Provider.Db2" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Drill" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.DuckDb" Version="$(DubUrlProviderVersion)" />
+    <PackageReference Include="DubUrl.Provider.DuckDb.Adbc" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.Excel" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.FirebirdSql" Version="$(DubUrlProviderVersion)" />
     <PackageReference Include="DubUrl.Provider.MySql" Version="$(DubUrlProviderVersion)" />
@@ -91,7 +92,7 @@
   </Target>
   <ItemGroup>
     <!-- Published providers still depend on the monolithic DubUrl package. Use the local Core project instead. -->
-    <PackageReference Include="DubUrl" Version="$(DubUrlProviderVersion)" ExcludeAssets="all" />
+    <PackageReference Include="DubUrl" Version="$(DubUrlConsumerCoreVersion)" ExcludeAssets="all" />
     <Compile Include="../DubUrl.Testing.Shared/ConnectionSourceFixture.cs" Link="Fixtures/ConnectionSourceFixture.cs" />
   </ItemGroup>
 </Project>
