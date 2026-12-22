@@ -32,6 +32,48 @@ The corresponding asynchronous methods have an `Async` suffix. Pass a cancellati
 
 For nullable results and provider-specific CLR types, see [Read scalar values]({{ '/docs/read-scalars/' | relative_url }}).
 
+## Generated query catalog
+
+The `DubUrl.Querying` package generates a static `Queries` class in the project's root namespace for embedded `.sql`, `.dax` and `.mdx` resources. Embed the query files in the project (for example, `<EmbeddedResource Include="Queries/*.sql" />`). Use the same base filename for the default and dialect- or connectivity-specific variants.
+
+```text
+Queries/
+  SelectFirstCustomer.sql
+  SelectCustomerById.sql
+  SelectCustomerById.pgsql.sql
+  SelectCustomerById.odbc.mssql.sql
+  SelectCustomerById.yaml
+```
+
+Parameterless queries become properties. For queries with parameters, add a YAML file beside the SQL files with the same base filename.
+
+```yaml
+parameters:
+  id:
+    type: Int32
+  country:
+    type: AnsiStringFixedLength
+    size: 2
+    nullable: true
+  amount:
+    type: Decimal
+    precision: 12
+    scale: 2
+```
+
+```csharp
+var first = database.ReadScalarNonNull<string>(Queries.SelectFirstCustomer);
+var customer = database.ReadScalarNonNull<string>(
+    Queries.SelectCustomerById(42, null, 10.50m));
+```
+
+The generated commands use the declared ADO.NET `DbType` and existing dialect selection and parameter binding. The YAML order is the parameter binding order for positional drivers. Each query name must be unique within the generated catalog.
+
+Supported metadata includes `type`, `nullable`, `size`, `precision`, `scale` and `direction`. Size is supported for string and binary types and is required for fixed-length strings. Precision and scale apply to decimals. Direction defaults to `Input`. `InputOutput` parameters receive an initial argument. `Output` and `ReturnValue` parameters are created without an argument. Keep the returned command instance to read the output parameters through its `Parameters` collection after execution. For readers and streams, close or dispose the reader or enumeration first.
+
+Set `<DubUrlGenerateQueries>false</DubUrlGenerateQueries>` in the project file to disable generation. Query templates (`.sql.st`) continue to use the template API.
+
+
 ## Choose a result representation
 
 Use `Query` or `QueryAsync` when a consumer needs to discover which result formats an execution provides. The URL selects the provider. The optional `representation` argument selects the execution path before SQL runs. The default selects the native representation.

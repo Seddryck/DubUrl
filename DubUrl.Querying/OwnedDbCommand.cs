@@ -36,8 +36,15 @@ internal sealed class OwnedDbCommand : IDbCommand
 
     public void Cancel() => _command.Cancel();
     public IDbDataParameter CreateParameter() => _command.CreateParameter();
-    public int ExecuteNonQuery() => Execute(_command.ExecuteNonQuery);
-    public object? ExecuteScalar() => Execute(_command.ExecuteScalar);
+    public int ExecuteNonQuery() => ExecuteAndCapture(_command.ExecuteNonQuery);
+    public object? ExecuteScalar() => ExecuteAndCapture(_command.ExecuteScalar);
+
+    private T ExecuteAndCapture<T>(Func<T> action) => Execute(() =>
+    {
+        var result = action();
+        OutputParameterBindings.Capture(_command);
+        return result;
+    });
     public void Prepare() => Execute(() => { _command.Prepare(); return 0; });
     public IDataReader ExecuteReader() => ExecuteReader(CommandBehavior.Default);
 

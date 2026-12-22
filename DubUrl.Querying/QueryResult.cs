@@ -92,6 +92,8 @@ internal sealed class QueryResult(
                     await asyncPayload.DisposeAsync().ConfigureAwait(false);
                 else
                     payload.Dispose();
+                if (command is not null)
+                    OutputParameterBindings.Capture(command);
             }
             finally
             {

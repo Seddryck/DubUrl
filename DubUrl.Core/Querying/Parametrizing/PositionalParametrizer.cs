@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -24,7 +24,7 @@ public class PositionalParametrizer : IParametrizer
     {
         var param = command.CreateParameter();
         
-        param.Direction = ParameterDirection.Input;
+        param.Direction = parameter.Direction;
         (param.Precision, param.Scale) = GetPrecision(parameter as IParameterPrecisionable);
         // Some drivers treat zero as an explicit limit. Leave omitted template sizes driver-inferred.
         var size = GetSize(parameter as IParameterSizable);

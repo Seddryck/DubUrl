@@ -1,0 +1,14 @@
+parameters:
+  id:
+    type: Int32
+  country:
+    type: String
+    size: 8
+    nullable: true
+  amount:
+    type: Decimal
+    precision: 12
+    scale: 2
+  total:
+    type: Int32
+    direction: Output

@@ -1,4 +1,4 @@
-﻿using DubUrl.Querying.Dialects;
+using DubUrl.Querying.Dialects;
 using DubUrl.Querying.Parametrizing;
 using System;
 using System.Collections.Generic;
@@ -23,6 +23,7 @@ internal class ParametersCommandProvisioner : ICommandProvisioner
         {
             var param = Parametrizer.CreateParameter(command, parameter);
             command.Parameters.Add(param);
+            OutputParameterBindings.Register(command, parameter, param);
         }
     }
 }
