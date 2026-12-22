@@ -119,7 +119,7 @@ public class AdbcNativeSessionTests
     [Test]
     public async Task ExecuteQuery_PreservesStreamSchemaAndBatchesWithoutEagerReads()
     {
-        var schema = new Schema.Builder().Field(new Field("id", Int64Type.Default, true)).Build();
+        var schema = new Apache.Arrow.Schema.Builder().Field(new Field("id", Int64Type.Default, true)).Build();
         using var first = new RecordBatch(schema, [new Int64Array.Builder().Append(42).AppendNull().Build()], 2);
         using var second = new RecordBatch(schema, [new Int64Array.Builder().Append(99).Build()], 1);
         var stream = new Mock<IArrowArrayStream>();

@@ -16,7 +16,7 @@ public partial class AdbcConnectionTests
     [Test]
     public async Task QueryAsync_MapRowsPreserveOrderDuplicatesAndNullsAcrossBatches()
     {
-        var schema = new Schema.Builder().Field(new Field("payload", MapType, true))
+        var schema = new Apache.Arrow.Schema.Builder().Field(new Field("payload", MapType, true))
             .Field(new Field("id", Int64Type.Default, false)).Build();
         var maps = new MapArray.Builder(MapType);
         var keys = (StringArray.Builder)maps.KeyBuilder;
@@ -79,7 +79,7 @@ public partial class AdbcConnectionTests
         var lists = (LargeListArray.Builder)maps.ValueBuilder;
         lists.Append();
         ((Int32Array.Builder)lists.ValueBuilder).Append(1).AppendNull().Append(3);
-        var schema = new Schema.Builder().Field(new Field("payload", type, true)).Build();
+        var schema = new Apache.Arrow.Schema.Builder().Field(new Field("payload", type, true)).Build();
         var batch = new RecordBatch(schema, [maps.Build()], 1);
         var stream = ReturnTrackedStream();
         stream.SetupGet(x => x.Schema).Returns(schema);
@@ -100,7 +100,7 @@ public partial class AdbcConnectionTests
     {
         var unsupportedMap = new MapType(StringType.Default, new DictionaryType(Int32Type.Default, StringType.Default, false));
         var stream = ReturnTrackedStream();
-        stream.SetupGet(x => x.Schema).Returns(new Schema.Builder()
+        stream.SetupGet(x => x.Schema).Returns(new Apache.Arrow.Schema.Builder()
             .Field(new Field("payload", unsupportedMap, true)).Build());
         await using var url = new DatabaseUrl("adbc+duckdb://");
         var error = await Assert.ThrowsAsync<NotSupportedException>(async () =>
@@ -113,7 +113,7 @@ public partial class AdbcConnectionTests
     [Test]
     public async Task QueryAsync_NativeArrowMapRemainsUnadapted()
     {
-        var schema = new Schema.Builder().Field(new Field("payload", MapType, true)).Build();
+        var schema = new Apache.Arrow.Schema.Builder().Field(new Field("payload", MapType, true)).Build();
         var maps = new MapArray.Builder(MapType);
         maps.Append();
         ((StringArray.Builder)maps.KeyBuilder).Append("key");

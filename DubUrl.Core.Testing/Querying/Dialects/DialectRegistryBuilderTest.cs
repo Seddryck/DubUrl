@@ -1,7 +1,6 @@
 using DubUrl.Provider.MySql.Sql;
 using DubUrl.Provider.PostgreSql.Sql;
 using DubUrl.Provider.SqlServer.Sql;
-using DubUrl.Provider.SqlServer.Sql.Rendering;
 using DubUrl.Mapping;
 using DubUrl.Querying.Dialects;
 using DubUrl.Querying.Dialects.Casters;
@@ -164,7 +163,7 @@ public class DialectRegistryBuilderTest
         var tsqlDialect = registry.Get("ms");
         Assert.That(tsqlDialect, Is.Not.Null);
         Assert.That(tsqlDialect.Renderer, Is.Not.Null);
-        Assert.That(tsqlDialect.Renderer, Is.TypeOf<TSqlRenderer>());
+        Assert.That(tsqlDialect.Renderer.Render("Customer", "identity"), Is.EqualTo("[Customer]"));
     }
 
     [Test]

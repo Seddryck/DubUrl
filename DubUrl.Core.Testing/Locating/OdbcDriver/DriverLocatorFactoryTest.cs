@@ -5,6 +5,7 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -50,7 +51,7 @@ public class DriverLocatorFactoryTest
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.TypeOf<MySqlConnectorDriverLocator>());
-            Assert.That(((MySqlConnectorDriverLocator)result).Encoding, Is.EqualTo(encoding));
+            Assert.That(result.GetType().GetProperty("Encoding", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(result), Is.EqualTo(encoding));
         });
     }
 
@@ -73,8 +74,8 @@ public class DriverLocatorFactoryTest
         Assert.Multiple(() =>
         {
             Assert.That(result, Is.TypeOf<PostgresqlDriverLocator>());
-            Assert.That(((PostgresqlDriverLocator)result).Encoding, Is.EqualTo(encoding));
-            Assert.That(((PostgresqlDriverLocator)result).Architecture, Is.EqualTo(architecture));
+            Assert.That(result.GetType().GetProperty("Encoding", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(result), Is.EqualTo(encoding));
+            Assert.That(result.GetType().GetProperty("Architecture", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(result), Is.EqualTo(architecture));
         });
     }
 }

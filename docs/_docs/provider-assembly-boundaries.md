@@ -318,3 +318,7 @@ When Arrow support is absent, applications can separately check
 separately prepared IDataReader. Decide on the fallback before consuming the
 stream. An Arrow copy failure can leave a partially consumed stream and
 partially written destination.
+
+### Upgrading existing bulk-copy connectors
+
+The row and file-loading contracts moved from the Core assembly into `DubUrl.BulkCopy`. Rebuild consumers and adapter packages together against compatible releases. Reinstall existing connector packs built against the former Core-owned contracts before using the new versions. The old binary contracts cannot be forwarded from Core without reversing the package dependency direction.

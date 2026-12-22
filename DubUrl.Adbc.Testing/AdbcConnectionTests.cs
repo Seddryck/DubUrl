@@ -141,7 +141,7 @@ public partial class AdbcConnectionTests
 
     private void ReturnRows(params long?[] values)
     {
-        var schema = new Schema.Builder().Field(new Field("value", Apache.Arrow.Types.Int64Type.Default, true)).Build();
+        var schema = new Apache.Arrow.Schema.Builder().Field(new Field("value", Apache.Arrow.Types.Int64Type.Default, true)).Build();
         var column = new Int64Array.Builder();
         foreach (var value in values)
         {

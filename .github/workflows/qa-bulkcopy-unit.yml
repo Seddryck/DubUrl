@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unit:
-    uses: Seddryck/DubUrl.BulkCopy/.github/workflows/candidate-unit.yml@a0538701370d263a9e6cb20b25ddf9b1d3535748
+    uses: Seddryck/DubUrl.BulkCopy/.github/workflows/candidate-unit.yml@a63cc946f32e1da77b6b9adea5ad18e461561874
     with:
-      bulkcopy-ref: a0538701370d263a9e6cb20b25ddf9b1d3535748
+      bulkcopy-ref: a63cc946f32e1da77b6b9adea5ad18e461561874
       core-ref: ${{ github.sha }}
-      provider-ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+      provider-ref: f15d14154020d94139e144bb48f7043d7c5c4601

@@ -64,13 +64,13 @@ jobs:
     - uses: actions/checkout@v7
       with:
         repository: Seddryck/DubUrl.BulkCopy
-        ref: a0538701370d263a9e6cb20b25ddf9b1d3535748
+        ref: a63cc946f32e1da77b6b9adea5ad18e461561874
         path: .qa-bulkcopy
         persist-credentials: false
     - uses: actions/checkout@v7
       with:
         repository: Seddryck/DubUrl.Providers
-        ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+        ref: f15d14154020d94139e144bb48f7043d7c5c4601
         path: .qa-providers
         persist-credentials: false
     - uses: actions/setup-dotnet@v6
@@ -505,7 +505,7 @@ jobs:
         include:
           - { library: DubUrl.Adomd, ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25 }
           - { library: DubUrl.OleDb, ref: 229529b5378b0d461e89549621adbc3ead824553 }
-          - { library: DubUrl.BulkCopy, ref: a0538701370d263a9e6cb20b25ddf9b1d3535748 }
+          - { library: DubUrl.BulkCopy, ref: a63cc946f32e1da77b6b9adea5ad18e461561874 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -548,7 +548,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -603,7 +603,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -663,7 +663,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -757,7 +757,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -807,7 +807,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -867,7 +867,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -916,7 +916,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -966,7 +966,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1016,7 +1016,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1074,7 +1074,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1146,7 +1146,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1203,7 +1203,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1253,7 +1253,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1331,7 +1331,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1387,7 +1387,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1437,7 +1437,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1499,7 +1499,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1580,7 +1580,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1630,7 +1630,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1680,7 +1680,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 6c0a092bdf3a9e07854fb82c441666c1041dcc15
+          ref: f15d14154020d94139e144bb48f7043d7c5c4601
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
