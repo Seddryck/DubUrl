@@ -1,4 +1,5 @@
 using Apache.Arrow.Ipc;
+using DubUrl.Mapping;
 
 namespace DubUrl.Adbc;
 
@@ -80,7 +81,8 @@ public static class ArrowBulkCopyExtensions
         ArgumentNullException.ThrowIfNull(connectionUrl);
         Validate(source, destination, options, cancellationToken);
         ValidateSupport(provider.Support, destination, options, openSession: false);
-        using var session = AdbcConnectionUrl.Open(connectionUrl.GetProviderFactory(), connectionUrl.Parse(), new(provider), connectionUrl);
+        using var session = AdbcConnectionUrl.Open(connectionUrl.GetProviderFactory(), connectionUrl.Parse(), new(provider),
+            new UrlCapabilities(connectionUrl));
         cancellationToken.ThrowIfCancellationRequested();
         await provider.WriteAsync(session, destination, source, options, cancellationToken).ConfigureAwait(false);
     }
@@ -89,6 +91,12 @@ public static class ArrowBulkCopyExtensions
         => connectionUrl.TryGetCapability<ArrowBulkCopyCapability>(out var capability) && capability is not null
             ? capability
             : throw new NotSupportedException("Arrow bulk copy is not supported by the selected provider/connector registration.");
+
+    private sealed class UrlCapabilities(ConnectionUrl url) : IProviderCapabilitySource
+    {
+        public bool TryGetCapability<TCapability>(out TCapability? capability) where TCapability : class
+            => url.TryGetCapability(out capability);
+    }
 
     private static void Validate(IArrowArrayStream source, ArrowBulkCopyDestination destination,
         ArrowBulkCopyOptions options, CancellationToken cancellationToken)

@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 
 namespace DubUrl;
 
-public class BaseConnectionUrl : IProviderCapabilitySource
+public class BaseConnectionUrl
 {
     private ResolvedConnection? result;
     protected ResolvedConnection Result { get => result ??= ParseDetail(); }
