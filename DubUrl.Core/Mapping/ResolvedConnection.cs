@@ -12,7 +12,6 @@ public sealed record ResolvedConnection(
     DbProviderFactory ProviderFactory
 )
 {
-
     /// <summary>Formats resolution metadata without exposing the connection string.</summary>
     public override string ToString() => ToString(redactConnectionString: true);
 
