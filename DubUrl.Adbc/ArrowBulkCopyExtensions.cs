@@ -128,11 +128,18 @@ public static class ArrowBulkCopyExtensions
             throw new NotSupportedException("This connector requires Arrow ingestion on an existing open ADBC session.");
         if (!support.SupportsMode(options.Mode))
             throw new NotSupportedException($"Arrow ingestion mode '{options.Mode}' is not supported by this connector.");
+
+        ValidateDestinationSupport(support, destination, options.ColumnMapping);
+    }
+
+    private static void ValidateDestinationSupport(ArrowBulkCopySupport support, ArrowBulkCopyDestination destination,
+        IReadOnlyDictionary<string, string>? columnMapping)
+    {
         if (destination.SchemaName is not null && !support.SupportsSchema)
             throw new NotSupportedException("An explicit Arrow ingestion schema is not supported by this connector.");
         if (destination.CatalogName is not null && !support.SupportsCatalog)
             throw new NotSupportedException("An explicit Arrow ingestion catalog is not supported by this connector.");
-        if (options.ColumnMapping is not null && !support.SupportsColumnMapping)
+        if (columnMapping is not null && !support.SupportsColumnMapping)
             throw new NotSupportedException("An explicit Arrow ingestion column mapping is not supported by this connector.");
     }
 }

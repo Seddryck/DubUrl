@@ -56,41 +56,61 @@ public sealed class ArrowDataReaderStream : IArrowArrayStream
             return null;
 
         var writers = createWriters.Select(create => create()).ToArray();
+        try
+        {
+            var count = await ReadRowsAsync(writers, cancellationToken).ConfigureAwait(false);
+            return count == 0 ? null : BuildBatch(writers, count, cancellationToken);
+        }
+        catch
+        {
+            faulted = true;
+            throw;
+        }
+    }
+
+    private async ValueTask<int> ReadRowsAsync(ColumnWriter[] writers, CancellationToken cancellationToken)
+    {
+        var count = 0;
+        while (count < batchSize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var hasRow = reader is DbDataReader dbReader
+                ? await dbReader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                : reader.Read();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!hasRow)
+            {
+                finished = true;
+                break;
+            }
+
+            AppendRow(writers);
+            count++;
+        }
+        return count;
+    }
+
+    private void AppendRow(ColumnWriter[] writers)
+    {
+        for (var index = 0; index < writers.Length; index++)
+        {
+            var value = reader.GetValue(index);
+            if (value is null or DBNull || value is INullable { IsNull: true })
+            {
+                if (!Schema.GetFieldByIndex(index).IsNullable)
+                    throw new InvalidOperationException($"Reader column '{reader.GetName(index)}' contains null in a non-nullable Arrow field.");
+                writers[index].AppendNull();
+            }
+            else
+                writers[index].Append(value);
+        }
+    }
+
+    private RecordBatch BuildBatch(ColumnWriter[] writers, int count, CancellationToken cancellationToken)
+    {
         var arrays = new List<IArrowArray>(writers.Length);
         try
         {
-            var count = 0;
-            while (count < batchSize)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var hasRow = reader is DbDataReader dbReader
-                    ? await dbReader.ReadAsync(cancellationToken).ConfigureAwait(false)
-                    : reader.Read();
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!hasRow)
-                {
-                    finished = true;
-                    break;
-                }
-
-                for (var index = 0; index < writers.Length; index++)
-                {
-                    var value = reader.GetValue(index);
-                    if (value is null or DBNull || value is INullable { IsNull: true })
-                    {
-                        if (!Schema.GetFieldByIndex(index).IsNullable)
-                            throw new InvalidOperationException($"Reader column '{reader.GetName(index)}' contains null in a non-nullable Arrow field.");
-                        writers[index].AppendNull();
-                    }
-                    else
-                        writers[index].Append(value);
-                }
-                count++;
-            }
-
-            if (count == 0)
-                return null;
-
             foreach (var writer in writers)
                 arrays.Add(writer.Build());
             cancellationToken.ThrowIfCancellationRequested();
@@ -98,7 +118,6 @@ public sealed class ArrowDataReaderStream : IArrowArrayStream
         }
         catch
         {
-            faulted = true;
             foreach (var array in arrays)
                 array.Dispose();
             throw;
