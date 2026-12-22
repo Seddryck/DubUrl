@@ -1,5 +1,7 @@
 using DubUrl.Core.ProviderPacks;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 
 namespace DubUrl.Mapping;
@@ -86,8 +88,48 @@ public sealed class InstalledProviderModuleLoader : IDisposable
                 return sharedApi;
             var path = _resolver.ResolveAssemblyToPath(assemblyName);
             if (path is null) return null;
+            if (HasSharedContractMarker(path) && TryLoadHostContract(assemblyName) is { } hostContract)
+                return hostContract;
             using var stream = File.OpenRead(path);
             return LoadFromStream(stream);
+        }
+
+        // A connector may request an optional contract before any host code has touched it.
+        // Inspect the connector's opt-in marker before trying to load a matching host assembly,
+        // so native drivers and other private provider dependencies remain isolated.
+        private static bool HasSharedContractMarker(string path)
+        {
+            using var stream = File.OpenRead(path);
+            using var pe = new PEReader(stream);
+            if (!pe.HasMetadata) return false;
+            var reader = pe.GetMetadataReader();
+            foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+            {
+                var attribute = reader.GetCustomAttribute(handle);
+                if (attribute.Constructor.Kind != HandleKind.MemberReference) continue;
+                var member = reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor);
+                if (member.Parent.Kind != HandleKind.TypeReference) continue;
+                var type = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
+                if (reader.GetString(type.Namespace) == typeof(SharedProviderDependencyAttribute).Namespace
+                    && reader.GetString(type.Name) == nameof(SharedProviderDependencyAttribute))
+                    return true;
+            }
+            return false;
+        }
+
+        private static Assembly? TryLoadHostContract(AssemblyName requested)
+        {
+            try
+            {
+                var host = Default.LoadFromAssemblyName(requested);
+                return CanShareContract(host.GetName(), requested)
+                    && host.GetCustomAttributes<SharedProviderDependencyAttribute>().Any(attribute => attribute.ContractType.Assembly == host)
+                    ? host : null;
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or FileLoadException)
+            {
+                return null;
+            }
         }
 
         private static bool CanShareContract(AssemblyName host, AssemblyName requested)
