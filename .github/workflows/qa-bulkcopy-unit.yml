@@ -16,4 +16,4 @@ jobs:
     with:
       bulkcopy-ref: f1fecafb468716d23ba1f27bf1b422102e1b262e
       core-ref: ${{ github.sha }}
-      provider-ref: 8b24920a59525e45fcb722c0b9234e98830ea784
+      provider-ref: 6d6d7afe3526e54d4ed47dc54323fd790e224bfc

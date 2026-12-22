@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: 8b24920a59525e45fcb722c0b9234e98830ea784
+          ref: 6d6d7afe3526e54d4ed47dc54323fd790e224bfc
           path: .qa-providers
           persist-credentials: false
       - uses: actions/setup-dotnet@v6
