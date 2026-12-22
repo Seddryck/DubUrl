@@ -25,7 +25,7 @@ public class AdbcProviderFactory : DbProviderFactory
     public override DbConnectionStringBuilder CreateConnectionStringBuilder() => new();
     public override DbParameter CreateParameter() => new Apache.Arrow.Adbc.Client.AdbcParameter();
 
-    internal AdbcSession OpenSession(IReadOnlyDictionary<string, string> parameters)
+    internal AdbcSession OpenSession(IReadOnlyDictionary<string, string> parameters, ArrowBulkCopyCapability? arrowBulkCopy = null)
     {
         var driver = createDriver() ?? throw new InvalidOperationException("The ADBC driver factory returned null.");
         Apache.Arrow.Adbc.AdbcDatabase? database = null;
@@ -33,7 +33,7 @@ public class AdbcProviderFactory : DbProviderFactory
         {
             database = driver.Open(parameters);
             var connection = database.Connect(null);
-            return new AdbcSession(driver, database, connection);
+            return new AdbcSession(driver, database, connection, arrowBulkCopy);
         }
         catch
         {

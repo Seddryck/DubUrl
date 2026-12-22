@@ -22,15 +22,15 @@
 	</ItemGroup>
 
 	<PropertyGroup>
-		<!-- Local project versions must satisfy the extracted Schema dependency baseline. -->
-        <Version Condition="'$(QA_CONSUMER_VERSION)' == ''">0.60.0</Version>
+		<!-- Local project versions must satisfy the published provider and Schema dependency baselines. -->
+        <Version Condition="'$(QA_CONSUMER_VERSION)' == ''">0.91.1</Version>
         <Version Condition="'$(QA_CONSUMER_VERSION)' != ''">$(QA_CONSUMER_VERSION)</Version>
         <DubUrlConsumerCoreVersion Condition="'$(QA_CONSUMER_VERSION)' != ''">$(QA_CONSUMER_VERSION)</DubUrlConsumerCoreVersion>
-        <DubUrlConsumerCoreVersion Condition="'$(DubUrlConsumerCoreVersion)' == ''">0.91.0</DubUrlConsumerCoreVersion>
+        <DubUrlConsumerCoreVersion Condition="'$(DubUrlConsumerCoreVersion)' == ''">0.91.1</DubUrlConsumerCoreVersion>
         <DubUrlProviderVersion Condition="'$(DubUrlProviderVersion)' == ''">0.80.0</DubUrlProviderVersion>
         <DubUrlAdomdVersion Condition="'$(DubUrlAdomdVersion)' == ''">0.90.0</DubUrlAdomdVersion>
         <DubUrlOleDbVersion Condition="'$(DubUrlOleDbVersion)' == ''">0.90.0</DubUrlOleDbVersion>
-        <DubUrlBulkCopyVersion Condition="'$(DubUrlBulkCopyVersion)' == ''">0.91.0</DubUrlBulkCopyVersion>
+        <DubUrlBulkCopyVersion Condition="'$(DubUrlBulkCopyVersion)' == ''">0.91.1</DubUrlBulkCopyVersion>
         <SchemaPackageVersion Condition="'$(SchemaPackageVersion)' == ''">0.115.0</SchemaPackageVersion>
 		<Authors>Cédric L. Charlier</Authors>
 		<Owners>Seddryck</Owners>

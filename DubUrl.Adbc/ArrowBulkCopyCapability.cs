@@ -29,7 +29,13 @@ public interface IArrowBulkCopyProvider
 }
 
 /// <summary>Registers independent Arrow ingestion support with ProviderRegistration.WithCapabilities.</summary>
-public sealed record ArrowBulkCopyCapability(IArrowBulkCopyProvider Provider);
+public sealed record ArrowBulkCopyCapability(IArrowBulkCopyProvider Provider)
+{
+    /// <summary>Describes the operations supported by the registered provider.</summary>
+    public ArrowBulkCopySupport Support => Provider is IArrowSessionBulkCopyProvider sessionProvider
+        ? sessionProvider.Support
+        : ArrowBulkCopySupport.Legacy;
+}
 
 /// <summary>Registers Arrow ingestion on an attributed provider mapper.</summary>
 public sealed class ArrowBulkCopyAttribute(

@@ -285,6 +285,75 @@ must be an `AdbcProviderFactory`. Both API paths share the factory's driver
 configuration, including `DuckdbAdbcFactory.Instance` discovery or an explicit
 `AdbcProviderFactory.FromNative(...)` override.
 
+### Arrow ingestion on an open session
+
+A provider may register Arrow ingestion on the driver selected by the URL. An
+open session exposes that registration's `ArrowBulkCopyCapability`. Check
+`Support.SupportsOpenSession` and `Support.SupportsMode` before using this API.
+
+The following example assumes a connector that supports session-based create
+and a caller-provided Arrow stream named `source`. The table can be queried
+through the same session after ingestion, including for embedded databases.
+
+```csharp
+using DubUrl.Adbc;
+
+using var session = new AdbcConnectionUrl(destinationUrl).Open();
+var capability = session.ArrowBulkCopyCapability;
+if (capability?.Support is { SupportsOpenSession: true } support
+    && support.SupportsMode(ArrowBulkCopyMode.Create))
+{
+    await session.BulkCopyArrowAsync(source,
+        new ArrowBulkCopyDestination("orders"),
+        new ArrowBulkCopyOptions(ArrowBulkCopyMode.Create),
+        cancellationToken);
+
+    using var statement = session.Connection.CreateStatement();
+    statement.SqlQuery = "SELECT * FROM orders";
+    using var results = statement.ExecuteQuery().Stream!;
+    // Consume the Arrow results before disposing the session.
+}
+```
+
+The destination table, optional schema and optional catalog are separate
+identifiers. The default mode is `Append` (write to an existing table).
+`Create` creates a table, `Replace` replaces its contents and schema according
+to the driver's ingestion semantics, and `CreateOrAppend` creates a missing
+table or appends to an existing one. The provider reports which modes,
+identifiers and explicit column mappings it supports. It validates destination
+specific rules, including column names and types, before reading when possible.
+
+Existing `ConnectionUrl.BulkCopyArrowAsync("orders", source)` calls continue
+to append using the registered provider. The URL overload accepting an
+`ArrowBulkCopyDestination` and `ArrowBulkCopyOptions` also supports explicit
+options where qualified. If the registration requires an existing session
+(`SupportsUrl == false`), both URL overloads throw before opening a database
+or consuming the stream. The existing DuckDB Arrow provider exposes its
+original URL-based append capability until it opts into session ingestion.
+
+The caller retains ownership of the session and source stream. The provider
+releases each acquired batch and statement, including after cancellation or
+failure, before the task completes. The caller must dispose the stream when
+finished. Consume batches sequentially and use the session for one operation
+at a time. Cancellation is cooperative; the URL-based path opens the native
+session synchronously and checks cancellation before and after that open.
+A failure can leave partial writes and a partially consumed stream. Transaction
+semantics are driver-specific and there is no automatic retry.
+
+For an existing `IDataReader`, `ArrowDataReaderStream` is a reusable typed
+adapter in `DubUrl.Adbc`. Construct it with an explicit Arrow schema whose
+fields match the reader's columns by name and ordinal, and a positive batch
+size (default 4096 rows). The adapter handles scalar Boolean, signed and
+unsigned integer, floating-point, string, binary, Decimal128, Date32,
+timestamp, and Time32/Time64 values. The provider chooses compatible schema
+types and temporal units. Use UTC DateTime or DateTimeOffset for zoned
+timestamps. An unspecified DateTime is accepted for timezone-free timestamps.
+Unsupported Arrow types are rejected before reading. Incompatible values or
+nulls in non-nullable fields fail during conversion.
+The adapter leaves the reader open, produces at most one bounded batch per
+read, and the consumer owns returned batches. It reads asynchronously for
+`DbDataReader` and cooperatively for synchronous `IDataReader`.
+
 ### Choosing an API
 
 Use `DatabaseUrl.QueryAsync` for URL-based query execution with a choice of result
