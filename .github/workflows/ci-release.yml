@@ -725,7 +725,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Seddryck/DubUrl.Providers
-          ref: ae88d434ef1cf69331b14a20f77dcb28018f6d9e
+          ref: 6d6d7afe3526e54d4ed47dc54323fd790e224bfc
           persist-credentials: false
       - name: Check out Core candidate
         uses: actions/checkout@v7
@@ -1321,12 +1321,13 @@ jobs:
           if-no-files-found: error
 
   qa-powerbidesktop:
-    needs: [version, validate-packages, qa-extension-packages]
+    needs: [version, validate-packages, qa-extension-packages, consumer-test-packages]
     if: github.event_name == 'workflow_dispatch' && inputs.provider_qa == 'powerbidesktop'
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
+    uses: ./.github/workflows/qa-adomd-provider.yml
     with:
       adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25
-      core-ref: ${{ github.sha }}
+      core-version: ${{ needs.version.outputs.semver }}
+      provider-version: '0.80.0'
       suite: powerbidesktop
   qa-questdb:
     needs: [version, validate-packages, qa-extension-packages]
@@ -1544,20 +1545,22 @@ jobs:
           if-no-files-found: error
 
   qa-ssasmultidim:
-    needs: [version, validate-packages, qa-extension-packages]
+    needs: [version, validate-packages, qa-extension-packages, consumer-test-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssasmultidim'))
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
+    uses: ./.github/workflows/qa-adomd-provider.yml
     with:
       adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25
-      core-ref: ${{ github.sha }}
+      core-version: ${{ needs.version.outputs.semver }}
+      provider-version: '0.80.0'
       suite: ssasmultidim
   qa-ssastabular:
-    needs: [version, validate-packages, qa-extension-packages]
+    needs: [version, validate-packages, qa-extension-packages, consumer-test-packages]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.provider_qa == 'all' || inputs.provider_qa == 'ssastabular'))
-    uses: Seddryck/DubUrl.Adomd/.github/workflows/provider-qa.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
+    uses: ./.github/workflows/qa-adomd-provider.yml
     with:
       adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25
-      core-ref: ${{ github.sha }}
+      core-version: ${{ needs.version.outputs.semver }}
+      provider-version: '0.80.0'
       suite: ssastabular
   qa-ssasmultidim-status:
     name: SSAS Multidimensional QA
