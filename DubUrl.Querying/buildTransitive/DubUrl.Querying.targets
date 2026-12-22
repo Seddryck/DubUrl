@@ -1,0 +1,20 @@
+<Project>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="RootNamespace" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="DubUrlQueryResourceName" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="DubUrlQueryContract" />
+  </ItemGroup>
+
+  <Target Name="CollectDubUrlQueryResources" BeforeTargets="GenerateMSBuildEditorConfigFileShouldRun"
+          DependsOnTargets="PrepareResourceNames" Condition="'$(DubUrlGenerateQueries)' != 'false'">
+    <ItemGroup>
+      <_DubUrlQueryResource Include="@(EmbeddedResource)" Condition="'%(EmbeddedResource.Extension)' == '.sql' Or '%(EmbeddedResource.Extension)' == '.dax' Or '%(EmbeddedResource.Extension)' == '.mdx'">
+        <DubUrlQueryResourceName>%(EmbeddedResource.ManifestResourceName)</DubUrlQueryResourceName>
+        <DubUrlQueryResourceName Condition="'%(EmbeddedResource.LogicalName)' != ''">%(EmbeddedResource.LogicalName)</DubUrlQueryResourceName>
+      </_DubUrlQueryResource>
+      <AdditionalFiles Include="@(_DubUrlQueryResource)" />
+      <AdditionalFiles Include="**/*.yaml;**/*.yml" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
+                       DubUrlQueryContract="true" Condition="'@(_DubUrlQueryResource)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>

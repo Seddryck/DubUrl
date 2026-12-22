@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -12,6 +12,10 @@ public abstract class DubUrlParameter
 {
     public object? Value { get; protected set; }
     public string Name { get; }
+    public ParameterDirection Direction { get; init; } = ParameterDirection.Input;
+
+    internal void SetOutputValue(object? value)
+        => Value = value is DBNull ? null : value;
 
     public DubUrlParameter(string name)
         => Name = name;
@@ -216,4 +220,22 @@ public class DubUrlParameterBinary : DubUrlParameter<byte[]?>
 {
     public DubUrlParameterBinary(string name) : base(name) { }
     public DubUrlParameterBinary(string name, byte[]? value) : base(name, value) { }
+}
+
+public sealed class DubUrlParameterStringAnsiSized : DubUrlParameterStringAnsi, IParameterSizable
+{
+    public int Size { get; }
+    public DubUrlParameterStringAnsiSized(string name, int size, string? value) : base(name, value) => Size = size;
+}
+
+public sealed class DubUrlParameterStringUnicodeSized : DubUrlParameterStringUnicode, IParameterSizable
+{
+    public int Size { get; }
+    public DubUrlParameterStringUnicodeSized(string name, int size, string? value) : base(name, value) => Size = size;
+}
+
+public sealed class DubUrlParameterBinarySized : DubUrlParameterBinary, IParameterSizable
+{
+    public int Size { get; }
+    public DubUrlParameterBinarySized(string name, int size, byte[]? value) : base(name, value) => Size = size;
 }
