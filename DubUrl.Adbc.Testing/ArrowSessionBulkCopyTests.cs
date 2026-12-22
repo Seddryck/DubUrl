@@ -16,6 +16,47 @@ public sealed class ArrowSessionBulkCopyTests
         true, true, true, true, true);
     private static readonly ArrowBulkCopyDestination Destination = new("orders", "sales", "warehouse");
 
+    [Test]
+    public void SessionDiscoversCapabilitiesFromTheSelectedProviderRegistration()
+    {
+        var first = new Connector();
+        var second = new Connector();
+        var firstCapability = new ExampleCapability("first");
+        var secondCapability = new ExampleCapability("second");
+        var arrowProvider = Mock.Of<IArrowBulkCopyProvider>();
+        var registry = new ProviderCatalogBuilder();
+        registry.AddProvider(first.Registration("adbc+test", arrowProvider).WithCapabilities(firstCapability));
+        registry.AddProvider(second.Registration("adbc+test+second", arrowProvider).WithCapabilities(secondCapability));
+
+        using var session = new AdbcConnectionUrl("test+adbc+second://host", registry.Build()).Open();
+        IProviderCapabilitySource capabilities = session;
+        Assert.That(capabilities.TryGetCapability<ExampleCapability>(out var capability), Is.True);
+        Assert.That(capability, Is.SameAs(secondCapability));
+        Assert.That(capabilities.TryGetCapability<ArrowBulkCopyCapability>(out var arrow), Is.True);
+        Assert.That(arrow, Is.SameAs(session.ArrowBulkCopyCapability));
+        Assert.That(capabilities.TryGetCapability<object>(out var unsupported), Is.False);
+        Assert.That(unsupported, Is.Null);
+        Assert.That(session.Connection, Is.SameAs(second.Connection.Object));
+        first.Driver.Verify(x => x.Open(It.IsAny<IReadOnlyDictionary<string, string>>()), Times.Never);
+        second.Driver.Verify(x => x.Open(It.IsAny<IReadOnlyDictionary<string, string>>()), Times.Once);
+
+        session.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => capabilities.TryGetCapability<ExampleCapability>(out _));
+    }
+
+    [Test]
+    public void FactorySessionWithoutRegistrationHasNoGenericCapabilities()
+    {
+        var connector = new Connector();
+        var factory = new AdbcProviderFactory(() => connector.Driver.Object);
+        using var session = factory.OpenSession(new Dictionary<string, string>());
+        Assert.That(session.TryGetCapability<ExampleCapability>(out var capability), Is.False);
+        Assert.That(capability, Is.Null);
+        Assert.That(session.TryGetCapability<ArrowBulkCopyCapability>(out _), Is.False);
+    }
+
+    private sealed record ExampleCapability(string Name);
+
     [TestCase(ArrowBulkCopyMode.Append)]
     [TestCase(ArrowBulkCopyMode.Create)]
     [TestCase(ArrowBulkCopyMode.Replace)]

@@ -80,7 +80,7 @@ public static class ArrowBulkCopyExtensions
         ArgumentNullException.ThrowIfNull(connectionUrl);
         Validate(source, destination, options, cancellationToken);
         ValidateSupport(provider.Support, destination, options, openSession: false);
-        using var session = AdbcConnectionUrl.Open(connectionUrl.GetProviderFactory(), connectionUrl.Parse(), new(provider));
+        using var session = AdbcConnectionUrl.Open(connectionUrl.GetProviderFactory(), connectionUrl.Parse(), new(provider), connectionUrl);
         cancellationToken.ThrowIfCancellationRequested();
         await provider.WriteAsync(session, destination, source, options, cancellationToken).ConfigureAwait(false);
     }

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Apache.Arrow.Adbc;
 using Apache.Arrow.Adbc.C;
+using DubUrl.Mapping;
 
 namespace DubUrl.Adbc;
 
@@ -25,7 +26,8 @@ public class AdbcProviderFactory : DbProviderFactory
     public override DbConnectionStringBuilder CreateConnectionStringBuilder() => new();
     public override DbParameter CreateParameter() => new Apache.Arrow.Adbc.Client.AdbcParameter();
 
-    internal AdbcSession OpenSession(IReadOnlyDictionary<string, string> parameters, ArrowBulkCopyCapability? arrowBulkCopy = null)
+    internal AdbcSession OpenSession(IReadOnlyDictionary<string, string> parameters, ArrowBulkCopyCapability? arrowBulkCopy = null,
+        IProviderCapabilitySource? capabilities = null)
     {
         var driver = createDriver() ?? throw new InvalidOperationException("The ADBC driver factory returned null.");
         Apache.Arrow.Adbc.AdbcDatabase? database = null;
@@ -33,7 +35,7 @@ public class AdbcProviderFactory : DbProviderFactory
         {
             database = driver.Open(parameters);
             var connection = database.Connect(null);
-            return new AdbcSession(driver, database, connection, arrowBulkCopy);
+            return new AdbcSession(driver, database, connection, arrowBulkCopy, capabilities);
         }
         catch
         {
