@@ -27,15 +27,23 @@ public sealed class AdbcConnectionUrl
     /// </summary>
     public AdbcSession Open()
     {
-        var resolved = registry.Resolve(ConnectionUri.Parse(Url));
-        if (resolved.ProviderFactory is not AdbcProviderFactory factory)
+        var uri = ConnectionUri.Parse(Url);
+        var resolved = registry.Resolve(uri);
+        registry.TryGetCapability<ArrowBulkCopyCapability>(uri.Scheme.ProviderScheme, out var capability);
+        return Open(resolved.ProviderFactory, resolved.ConnectionString, capability);
+    }
+
+    internal static AdbcSession Open(DbProviderFactory providerFactory, string connectionString,
+        ArrowBulkCopyCapability? capability)
+    {
+        if (providerFactory is not AdbcProviderFactory factory)
             throw new NotSupportedException("Arrow-native access requires an AdbcProviderFactory. Use an ADBC URL with a matching factory registration. For an installed connector, use matching DubUrl.Adbc and Apache Arrow API versions in the application and connector, then refresh the registry.");
 
-        var builder = new DbConnectionStringBuilder { ConnectionString = resolved.ConnectionString };
+        var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
         var parameters = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string key in builder.Keys)
             parameters.Add(key, Convert.ToString(builder[key], System.Globalization.CultureInfo.InvariantCulture)!);
 
-        return factory.OpenSession(parameters);
+        return factory.OpenSession(parameters, capability);
     }
 }

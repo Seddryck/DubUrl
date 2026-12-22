@@ -284,13 +284,14 @@ The provider implements `IArrowBulkCopyProvider`. Attributed mappers can use
 `[ArrowBulkCopy(typeof(MyArrowProvider))]` with a public parameterless provider
 constructor. Row-only connectors and Core require no Apache Arrow dependency.
 
-Applications can discover support independently of `BulkCopyCapability`:
+Applications can discover URL-based append support independently of `BulkCopyCapability`:
 
 ```csharp
 using DubUrl.Adbc;
 using DubUrl.BulkCopy;
 
-if (destination.TryGetCapability<ArrowBulkCopyCapability>(out _))
+if (destination.TryGetCapability<ArrowBulkCopyCapability>(out var capability)
+    && capability!.Support.SupportsUrl)
 {
     using var stream = await source.ExecuteArrowStreamAsync("SELECT * FROM orders", cancellationToken);
     await destination.BulkCopyArrowAsync("orders", stream, schemaName: "sales",
@@ -301,17 +302,28 @@ if (destination.TryGetCapability<ArrowBulkCopyCapability>(out _))
 
 A null mapping copies all Arrow fields by name. An explicit mapping selects
 the listed source fields and names their corresponding destination columns.
-Table and schema are separate identifiers; a null schema uses the provider's
+Table, schema and catalog are separate identifiers. A null schema uses the provider's
 default. Providers must reject unsupported mappings before writing rows and
 preserve Arrow null values.
 
-The caller retains ownership of the stream and must dispose it after the
-operation completes, including on failure or cancellation. The provider owns
-all destination connections, driver resources and batches acquired during the
-operation, and releases them before completing the task. The supplied token
-applies to connection acquisition, asynchronous reads and writes. Cancellation
-and source or destination errors propagate to the caller. Transaction and
-partial-write behavior are provider-specific.
+Providers implementing `IArrowBulkCopyProvider` keep their existing URL-based
+append contract. To support an open native session, implement
+`IArrowSessionBulkCopyProvider` and register it with the same
+`ArrowBulkCopyCapability`. Its `Support` describes the qualified modes and
+options for that driver. Set `SupportsUrl` to false for session-bound
+destinations. An `AdbcSession` captures the selected registration on open and
+dispatches the session overload to that provider without acquiring another
+connection. Create, replace and create-or-append apply to the whole operation.
+See [ADBC providers]({{ '/docs/adbc-providers/' | relative_url }}) for application usage.
+
+The caller owns the source stream and any borrowed session. For URL-based
+operations the provider or dispatch layer owns the destination session.
+Providers must release statements and acquired batches on success, failure and
+cancellation before returning. Read batches sequentially with bounded memory,
+propagate cancellation and failures, and document native transaction and
+partial-write behavior. The `ArrowDataReaderStream` adapter accepts an
+explicit scalar Arrow schema for bounded reader conversion and leaves the
+reader caller-owned.
 
 When Arrow support is absent, applications can separately check
 `TryGetCapability<BulkCopyCapability>` and use the existing row API with a
