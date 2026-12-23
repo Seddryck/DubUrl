@@ -1,4 +1,5 @@
 using DubUrl.Mapping;
+using DubUrl.Parsing;
 using DubUrl.Provider.DuckDb.Adbc;
 using DubUrl.Provider.DuckDb.Adbc.Drivers.Discovery;
 using System.Data;
@@ -358,6 +359,9 @@ public partial class DuckdbDriverDiscoveryTests
         if (api == "session")
         {
             using var session = new AdbcConnectionUrl("adbc+duckdb://", registry).Open();
+            Assert.That(registry.TryGetCapability<ArrowBulkCopyCapability>(new SchemeKey(["adbc", "duckdb"]), out var expected), Is.True);
+            Assert.That(session.TryGetCapability<ArrowBulkCopyCapability>(out var actual), Is.True);
+            Assert.That(actual, Is.SameAs(expected));
             using var statement = session.Connection.CreateStatement();
             statement.SqlQuery = "SELECT 42::BIGINT";
             using var stream = statement.ExecuteQuery().Stream!;
