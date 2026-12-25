@@ -2,7 +2,9 @@ using Apache.Arrow.Adbc;
 using Moq;
 using NUnit.Framework;
 using System.Data;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Loader;
 
 namespace DubUrl.Adbc.Testing;
 
@@ -275,6 +277,34 @@ public class AdbcDriverDiscoveryTests
         using var driver = discovery.LoadLocation(new(Path.Combine(root, "example.toml"), "duckdb_adbc_init"));
         using var database = driver.Open(new Dictionary<string, string> { ["path"] = ":memory:" });
         Assert.That(database, Is.Not.Null);
+    }
+
+    [Test]
+    public void NativeDriverLookup_RetriesMissesAndReusesLoadedModuleAcrossOpens()
+    {
+        var assembly = typeof(AdbcDriverDiscoveryTests).Assembly;
+        var context = AssemblyLoadContext.GetLoadContext(assembly)!;
+        var alias = $"test_driver_{Guid.NewGuid():N}";
+        var attempts = 0;
+        nint Resolve(Assembly requestingAssembly, string name)
+        {
+            if (requestingAssembly != assembly || name != alias || ++attempts == 1)
+                return 0;
+            return NativeLibrary.Load(NativeLibraryPath);
+        }
+
+        context.ResolvingUnmanagedDll += Resolve;
+        try
+        {
+            var discovery = new AdbcDriverDiscovery(alias, [alias], [alias], [alias], "duckdb_adbc_init", assembly);
+            Assert.That(attempts, Is.Zero);
+            Assert.Throws<InvalidOperationException>(() => discovery.Load());
+            using var first = discovery.Load();
+            using var second = discovery.Load();
+            Assert.That(second, Is.Not.SameAs(first));
+            Assert.That(attempts, Is.EqualTo(2));
+        }
+        finally { context.ResolvingUnmanagedDll -= Resolve; }
     }
 
     [Test]

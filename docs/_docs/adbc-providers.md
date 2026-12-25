@@ -59,6 +59,17 @@ The resolved connection string uses ADBC's `path` option; query options such as
 `?access_mode=read_only` are passed as database options. Driver paths and entry
 points come from discovery or explicit registration, not from URL options.
 
+### Binding parameters
+
+Add parameters in placeholder order and assign their types and values before
+executing the command. DubUrl prepares the underlying statement before binding
+and reuses it when values change. Drivers that report preparation as unsupported
+can bind directly. Parameterless queries skip this step.
+
+If you call `Prepare()` explicitly, the Apache client populates the parameter
+collection from the driver's schema. Assign values to those parameters before
+executing the command.
+
 ### Selecting an ADBC driver implementation
 
 Providers that register multiple ADBC driver implementations can expose driver
@@ -78,6 +89,9 @@ unqualified alias on the default driver's registration.
 session opens. Registering the singleton, constructing URLs, and calling
 `ConnectionUrl.Connect()` do not load a driver. Each open receives its own driver
 with the same ownership and cleanup behavior as an explicitly configured factory.
+The platform loader retains successfully loaded native modules for the lifetime
+of the process. This keeps runtime threads in drivers such as Go Flight SQL safe
+between discovery and use. A failed lookup can be retried on the next open.
 
 Discovery uses the standard ADBC locations in this order:
 
