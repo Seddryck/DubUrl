@@ -1,0 +1,110 @@
+using DubUrl.Querying.Parametrizing;
+using DubUrl.Querying.Templating;
+using Q = DubUrl.QueryModel;
+
+namespace DubUrl.Querying.Dialects;
+
+/// <summary>Opt-in provider support for Boolean expressions in conditions and value positions.</summary>
+public interface IQueryDialect : IDialect
+{
+    string TestTrue(string condition);
+    string NullSafeEquals(Func<string> left, Func<string> right);
+
+    /// <summary>Invoke once per textual occurrence, in SQL order, to allocate fresh placeholders.</summary>
+    string ProjectBoolean(Func<string> condition);
+}
+
+public sealed record QueryBinding(string? Name, object? Value, Type? LiteralType = null);
+public sealed record RenderedQuery(string Sql, IReadOnlyList<QueryBinding> Bindings);
+
+/// <summary>Offline lowering. Each render uses independent, ordered parameter occurrences.</summary>
+public sealed class QueryRenderer(IQueryDialect dialect, IParametrizer parametrizer)
+{
+    public RenderedQuery Render(Q.SelectQuery query, IReadOnlyDictionary<string, object?>? values = null)
+        => new Writer(dialect, parametrizer, values).Select(query);
+
+    public RenderedQuery RenderPredicate(Q.Predicate predicate, IReadOnlyDictionary<string, object?>? values = null)
+        => new Writer(dialect, parametrizer, values).Predicate(predicate);
+
+    public RenderedQuery RenderValue(Q.Expression expression, IReadOnlyDictionary<string, object?>? values = null)
+        => new Writer(dialect, parametrizer, values).Value(expression);
+
+    private sealed class Writer(IQueryDialect dialect, IParametrizer parametrizer, IReadOnlyDictionary<string, object?>? values)
+    {
+        private readonly List<QueryBinding> _bindings = [];
+
+        public RenderedQuery Select(Q.SelectQuery query)
+        {
+            var projections = string.Join(", ", query.Projections.Select(p => Scalar(p.Expression) + Alias(p.Alias)));
+            var name = query.Source.Identity;
+            var table = dialect.RenderTableName(new(name.Name, name.Schema, name.Database, name.Catalog));
+            var filter = query.Filter is null ? "" : " WHERE " + Condition(query.Filter);
+            return Result($"SELECT {projections} FROM {table}{Alias(query.Source.Alias)}{filter}");
+        }
+
+        public RenderedQuery Predicate(Q.Predicate predicate) => Result(Condition(predicate));
+        public RenderedQuery Value(Q.Expression expression) => Result(Scalar(expression));
+        private RenderedQuery Result(string sql) => new(sql, _bindings.AsReadOnly());
+        private string Identifier(string name) => dialect.Renderer.Render(name, "identity");
+        private string Alias(string? alias) => alias is null ? "" : " AS " + Identifier(alias);
+
+        private string Bind(QueryBinding binding)
+        {
+            _bindings.Add(binding);
+            return parametrizer.GetPlaceholder(_bindings.Count);
+        }
+
+        private string Scalar(Q.Expression expression) => expression switch
+        {
+            Q.Column column => string.Join(".", column.Parts.Select(Identifier)),
+            Q.Parameter parameter when values is not null && values.TryGetValue(parameter.Name, out var value)
+                => Bind(new(parameter.Name, value)),
+            Q.Parameter parameter => throw new ArgumentException($"Missing binding for parameter '{parameter.Name}'."),
+            Q.Literal literal => Bind(new(null, literal.Value, literal.Type)),
+            Q.Call call when call.Function.Provider is null && dialect.SqlFunctionMapper.ToDictionary().TryGetValue(call.Function.Name, out var name)
+                => $"{name}({string.Join(", ", call.Arguments.Select(Scalar))})",
+            Q.Call call => throw Unsupported($"function '{call.Function.Provider}.{call.Function.Name}'"),
+            Q.Predicate predicate => dialect.ProjectBoolean(() => Condition(predicate)),
+            _ => throw Unsupported(expression.GetType().Name),
+        };
+
+        private string Condition(Q.Predicate predicate) => predicate switch
+        {
+            Q.Comparison comparison => $"({Scalar(comparison.Left)} {Operator(comparison.Operator)} {Scalar(comparison.Right)})",
+            Q.Logical logical => $"({Condition(logical.Left)} {(logical.Operator == Q.LogicalOperator.And ? "AND" : "OR")} {Condition(logical.Right)})",
+            Q.Not not => $"(NOT {Condition(not.Operand)})",
+            Q.IsTrue truth => dialect.TestTrue(Condition(truth.Operand)),
+            Q.NullTest test => $"({Scalar(test.Operand)} IS {(test.Operator == Q.NullOperator.IsNull ? "" : "NOT ")}NULL)",
+            Q.NullSafeEquals equality => $"({dialect.NullSafeEquals(() => Scalar(equality.Left), () => Scalar(equality.Right))})",
+            Q.JsonPathExists json => Template(SqlPredicate.JsonPathExists(TemplateColumn(json.Operand), json.Path)),
+            Q.LikeIgnoreCase like => Template(SqlPredicate.LikeIgnoreCase(TemplateColumn(like.Operand), like.Pattern)),
+            Q.WithinLast window => $"({Scalar(window.Operand)} >= {Scalar(Q.Literal.From(window.Start))} AND {Scalar(window.Operand)} < {Scalar(Q.Literal.From(window.AsOf))})",
+            _ => throw Unsupported(predicate.GetType().Name),
+        };
+
+        private SqlColumn TemplateColumn(Q.Expression operand)
+            => operand is Q.Column { Parts.Count: <= 2 } column
+                ? new(column.Name, column.Qualifier)
+                : throw Unsupported($"template operand {operand.GetType().Name} (requires a column with at most one qualifier)");
+
+        private string Template(SqlPredicate predicate)
+        {
+            var context = new SqlPredicateContext(dialect, predicate, value => Bind(new(null, value)));
+            return $"({dialect.RenderPredicate(context)})";
+        }
+
+        private static string Operator(Q.ComparisonOperator op) => op switch
+        {
+            Q.ComparisonOperator.Equal => "=",
+            Q.ComparisonOperator.NotEqual => "<>",
+            Q.ComparisonOperator.LessThan => "<",
+            Q.ComparisonOperator.LessThanOrEqual => "<=",
+            Q.ComparisonOperator.GreaterThan => ">",
+            Q.ComparisonOperator.GreaterThanOrEqual => ">=",
+            _ => throw new ArgumentOutOfRangeException(nameof(op)),
+        };
+
+        private NotSupportedException Unsupported(string node)
+            => new($"Cannot render {node} with {dialect.GetType().Name}. Supply a supported relational expression.");
+    }
+}

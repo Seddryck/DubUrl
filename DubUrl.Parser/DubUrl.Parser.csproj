@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <QueryModelVersion Condition="'$(QueryModelVersion)' == ''">0.1.0</QueryModelVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DubUrl.QueryModel" Version="$(QueryModelVersion)" />
+  </ItemGroup>
+  <PropertyGroup>
     <PackageId>DubUrl.Parser</PackageId>
     <RepositoryUrl>https://github.com/Seddryck/DubUrl</RepositoryUrl>
     <PackageTags>database;sql;parser</PackageTags>
