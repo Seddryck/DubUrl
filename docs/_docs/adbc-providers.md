@@ -37,6 +37,12 @@ while (reader.Read())
 }
 ```
 
+The ADO.NET reader supports Dapper's `SequentialAccess` and `SingleResult` hints.
+It reads one Arrow batch at a time and allows access to any column in the current
+row. `SingleRow` returns at most one row, `SchemaOnly` exposes the result schema
+without reading batches, and `CloseConnection` closes the connection when the
+reader closes. `KeyInfo` is unsupported.
+
 Existing query methods work with the same URL:
 
 ```csharp

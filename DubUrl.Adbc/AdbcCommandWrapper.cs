@@ -73,13 +73,15 @@ internal sealed class AdbcCommandWrapper(DbConnection connection, ClientCommand 
 
     private DbDataReader CreateReader(CommandBehavior behavior, CancellationToken cancellationToken)
     {
-        if ((behavior & ~CommandBehavior.CloseConnection) is not (CommandBehavior.Default or CommandBehavior.SchemaOnly))
+        // One Arrow stream already provides a single, forward-only result.
+        const CommandBehavior supported = CommandBehavior.SequentialAccess | CommandBehavior.SingleResult
+            | CommandBehavior.SingleRow | CommandBehavior.SchemaOnly | CommandBehavior.CloseConnection;
+        if ((behavior & ~supported) != 0)
             throw new InvalidOperationException($"{behavior} is not supported with this provider");
         var stream = ExecuteStream(cancellationToken);
         try
         {
-            return new AdbcDataReaderWrapper(stream, behavior.HasFlag(CommandBehavior.CloseConnection) ? connection : null,
-                inner.DecimalBehavior, inner.StructBehavior);
+            return new AdbcDataReaderWrapper(stream, connection, behavior, inner.DecimalBehavior, inner.StructBehavior);
         }
         catch
         {
