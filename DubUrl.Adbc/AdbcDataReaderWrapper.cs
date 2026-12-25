@@ -18,6 +18,7 @@ internal sealed class AdbcDataReaderWrapper : DbDataReader
     private readonly Schema schema;
     private readonly AdbcColumnReader[] columns;
     private readonly DbConnection? connection;
+    private readonly bool singleRow;
     private RecordBatch? batch;
     private int row = -1;
     private bool closed;
@@ -26,11 +27,13 @@ internal sealed class AdbcDataReaderWrapper : DbDataReader
     private bool finished;
     private Dictionary<string, int>? ordinals;
 
-    public AdbcDataReaderWrapper(IArrowArrayStream stream, DbConnection? connection,
+    public AdbcDataReaderWrapper(IArrowArrayStream stream, DbConnection connection, CommandBehavior behavior,
         DecimalBehavior decimals, StructBehavior structs)
     {
         this.stream = stream;
-        this.connection = connection;
+        this.connection = behavior.HasFlag(CommandBehavior.CloseConnection) ? connection : null;
+        singleRow = behavior.HasFlag(CommandBehavior.SingleRow);
+        finished = behavior.HasFlag(CommandBehavior.SchemaOnly);
         schema = stream.Schema ?? throw new InvalidOperationException("The ADBC result did not provide an Arrow schema.");
         columns = schema.FieldsList.Select(field => AdbcColumnReader.Create(field.DataType, decimals, structs)).ToArray();
     }
@@ -84,6 +87,12 @@ internal sealed class AdbcDataReaderWrapper : DbDataReader
         }
         if (finished)
             return false;
+        if (singleRow && batch is not null)
+        {
+            ReleaseBatch();
+            finished = true;
+            return false;
+        }
         if (batch is not null && row + 1 < batch.Length)
         {
             row++;
