@@ -39,13 +39,13 @@
 		<PackageProjectUrl>https://seddryck.github.io/DubUrl</PackageProjectUrl>
 		<RepositoryType>git</RepositoryType>
 		<RequireLicenseAcceptance>false</RequireLicenseAcceptance>
-		<PackageIcon>icon\DubUrl-icon-128.png</PackageIcon>
+		<PackageIcon>icon/DubUrl-icon-128.png</PackageIcon>
 		<SymbolPackageFormat Condition=" '$(DebugType)' != 'embedded' ">snupkg</SymbolPackageFormat>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<None Include="$(MSBuildThisFileDirectory)misc\icon\DubUrl-icon-128.png" Pack="true" PackagePath="icon\" />
+		<None Include="$(MSBuildThisFileDirectory)misc/icon/DubUrl-icon-128.png" Pack="true" PackagePath="icon/" />
 		<None Include="$(MSBuildThisFileDirectory)README.md">
 			<Pack>True</Pack>
 			<PackagePath>\</PackagePath>
