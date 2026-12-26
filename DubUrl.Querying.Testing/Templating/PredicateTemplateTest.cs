@@ -36,6 +36,26 @@ public class PredicateTemplateTest
         Assert.That(command.Parameters[2].Value, Is.EqualTo(42));
     }
 
+    [Test]
+    public void TemplateAdapterSeparatesPhysicalValuesAndColumnIdentity()
+    {
+        var left = new SqlColumn("name", "a.b");
+        var other = new SqlColumn("id");
+        var equality = SqlPredicate.NullSafeEquals(left, other);
+        Assert.That(equality.ToPredicate(), Is.EqualTo(new QueryModel.NullSafeEquals(left.ToColumn(), other.ToColumn())));
+        var typed = new TemplateParameter(null, DbType.String);
+        var bound = SqlPredicate.NullSafeEquals(left, typed);
+        Assert.That(bound.ToPredicate("p"), Is.EqualTo(new QueryModel.NullSafeEquals(left.ToColumn(), new QueryModel.Parameter("p"))));
+        Assert.That(bound.Value, Is.SameAs(typed));
+        Assert.That(SqlPredicate.LikeIgnoreCase(left, "!%!_!!").ToPredicate(),
+            Is.EqualTo(new QueryModel.LikeIgnoreCase(left.ToColumn(), "!%!_!!")));
+        Assert.That(SqlPredicate.JsonPathExists(left, "$.a[0]").ToPredicate(),
+            Is.EqualTo(new QueryModel.JsonPathExists(left.ToColumn(), "$.a[0]")));
+        var leap = new DateTimeOffset(2024, 2, 29, 0, 0, 0, TimeSpan.Zero);
+        Assert.That(SqlPredicate.WithinLast(left, 1, SqlTimeUnit.Years, leap).ToPredicate(),
+            Is.EqualTo(new QueryModel.WithinLast(left.ToColumn(), 1, QueryModel.TimeUnit.Years, leap)));
+    }
+
     [TestCase(SqlTimeUnit.Seconds, 2, "2024-03-31T09:59:58Z")]
     [TestCase(SqlTimeUnit.Minutes, 2, "2024-03-31T09:58:00Z")]
     [TestCase(SqlTimeUnit.Hours, 2, "2024-03-31T08:00:00Z")]

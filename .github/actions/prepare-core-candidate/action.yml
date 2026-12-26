@@ -1,0 +1,22 @@
+name: Prepare DubUrl candidate packages
+description: Build the pinned DubUrl revision for downstream pull request validation.
+inputs:
+  version:
+    description: Core package version expected by the consumer
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Pack Core into a job-local NuGet source
+      shell: pwsh
+      env:
+        CANDIDATE_VERSION: ${{ inputs.version }}
+        CANDIDATE_REVISION: ${{ github.action_ref }}
+      run: |
+        $root = Resolve-Path (Join-Path $env:GITHUB_ACTION_PATH '../../..')
+        $feed = Join-Path $env:RUNNER_TEMP "duburl-core-$env:CANDIDATE_VERSION"
+        Write-Host "Building DubUrl revision $env:CANDIDATE_REVISION for $env:CANDIDATE_VERSION"
+        & "$root/build/Pack-CoreCandidate.ps1" -CoreVersion $env:CANDIDATE_VERSION -Feed $feed
+        $sources = @($feed, $env:RestoreAdditionalProjectSources) | Where-Object { $_ }
+        "DUBURL_CORE_CANDIDATE_VERSION=$env:CANDIDATE_VERSION" >> $env:GITHUB_ENV
+        "RestoreAdditionalProjectSources=$($sources -join ';')" >> $env:GITHUB_ENV
