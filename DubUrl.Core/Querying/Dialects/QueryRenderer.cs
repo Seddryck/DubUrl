@@ -35,18 +35,20 @@ public sealed class QueryRenderer(IQueryDialect dialect, IParametrizer parametri
 
         public RenderedQuery Select(Q.SelectQuery query)
         {
-            var projections = string.Join(", ", query.Projections.Select(p => Scalar(p.Expression) + Alias(p.Alias)));
+            var projections = string.Join(", ", query.Projections.Select(p => Scalar(p.Expression) + ProjectionAlias(p.Alias)));
             var name = query.Source.Identity;
             var table = dialect.RenderTableName(new(name.Name, name.Schema, name.Database, name.Catalog));
             var filter = query.Filter is null ? "" : " WHERE " + Condition(query.Filter);
-            return Result($"SELECT {projections} FROM {table}{Alias(query.Source.Alias)}{filter}");
+            // Oracle accepts AS for projections only. All supported engines accept a bare table alias.
+            var alias = query.Source.Alias is null ? "" : " " + Identifier(query.Source.Alias);
+            return Result($"SELECT {projections} FROM {table}{alias}{filter}");
         }
 
         public RenderedQuery Predicate(Q.Predicate predicate) => Result(Condition(predicate));
         public RenderedQuery Value(Q.Expression expression) => Result(Scalar(expression));
         private RenderedQuery Result(string sql) => new(sql, _bindings.AsReadOnly());
         private string Identifier(string name) => dialect.Renderer.Render(name, "identity");
-        private string Alias(string? alias) => alias is null ? "" : " AS " + Identifier(alias);
+        private string ProjectionAlias(string? alias) => alias is null ? "" : " AS " + Identifier(alias);
 
         private string Bind(QueryBinding binding)
         {
