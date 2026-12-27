@@ -76,6 +76,14 @@ jobs:
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.401
+    - if: github.event_name == 'pull_request' && github.head_ref == 'feat/portable-expressions'
+      uses: Seddryck/DubUrl.QueryModel/.github/actions/prepare-query-model@2376e0fd2014632f0c8b24a8797d10f3e210112e
+    - if: github.event_name == 'pull_request' && github.head_ref == 'feat/portable-expressions'
+      uses: actions/upload-artifact@v7
+      with:
+        name: query-model-feed
+        path: ${{ env.QUERY_MODEL_FEED }}/DubUrl.QueryModel.*.nupkg
+        if-no-files-found: error
     - name: Pack coordinated candidates
       shell: pwsh
       run: ./build/Prepare-ConsumerCandidates.ps1 -CoreVersion '${{ needs.version.outputs.semver }}' -ProviderVersion 0.80.0 -BulkCopyRoot .qa-bulkcopy -ProviderRoot .qa-providers
@@ -83,6 +91,50 @@ jobs:
       with:
         name: consumer-test-packages
         path: artifacts/consumer-feed/*.nupkg
+        if-no-files-found: error
+  coordinated-unit:
+    name: Test ${{ matrix.library }} with the QueryModel candidate
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/portable-expressions'
+    needs: [version, consumer-test-packages]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { library: DubUrl.Adomd, ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25 }
+          - { library: DubUrl.BulkCopy, ref: f1fecafb468716d23ba1f27bf1b422102e1b262e }
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/checkout@v7
+      with:
+        repository: Seddryck/${{ matrix.library }}
+        ref: ${{ matrix.ref }}
+        path: .qa-library
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          8.0.416
+          9.0.308
+          10.0.401
+    - uses: actions/download-artifact@v7
+      with:
+        name: consumer-test-packages
+        path: artifacts/consumer-feed
+    - shell: pwsh
+      run: ./build/Configure-ConsumerCandidateFeed.ps1 -CoreVersion '${{ needs.version.outputs.semver }}' -ProviderVersion 0.80.0
+    - name: Run downstream unit tests on all target frameworks
+      shell: pwsh
+      env:
+        LIBRARY: ${{ matrix.library }}
+      run: |
+        $project = ".qa-library/$env:LIBRARY.Testing/$env:LIBRARY.Testing.csproj"
+        dotnet test $project -c Release "-p:DubUrlVersion=$env:QA_CONSUMER_VERSION" "-p:Version=$env:QA_CONSUMER_VERSION" --logger trx --results-directory artifacts/results
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: downstream-${{ matrix.library }}
+        path: artifacts/results
         if-no-files-found: error
   qa-oledb-unit:
     name: OLE DB downstream unit tests
@@ -468,7 +520,14 @@ jobs:
             throw "Failed to extract '$($archive.Name)'."
           }
         }
+    - if: github.event_name == 'pull_request' && github.head_ref == 'feat/portable-expressions'
+      uses: actions/download-artifact@v7
+      with:
+        name: query-model-feed
+        path: .artifacts/query-model-feed
     - name: Restore package project
+      env:
+        RestoreAdditionalProjectSources: ${{ github.head_ref == 'feat/portable-expressions' && format('{0}/.artifacts/query-model-feed', github.workspace) || '' }}
       run: dotnet restore "${{ matrix.project }}" --force-evaluate
     - name: Pack
       run: dotnet pack "${{ matrix.project }}" --configuration Release --no-build --no-restore --nologo --include-symbols --output .artifacts/nuget -p:Version=${{ needs.version.outputs.semver }} -p:ContinuousIntegrationBuild=true
@@ -527,6 +586,11 @@ jobs:
           pattern: nuget-*-${{ needs.version.outputs.semver }}
           path: artifacts/core-feed
           merge-multiple: true
+      - if: github.event_name == 'pull_request' && github.head_ref == 'feat/portable-expressions'
+        uses: actions/download-artifact@v7
+        with:
+          name: query-model-feed
+          path: artifacts/core-feed
       - name: Pack extension against validated Core
         shell: pwsh
         env:
@@ -535,6 +599,7 @@ jobs:
         run: |
           $feed = Join-Path (Get-Location) 'artifacts/core-feed'
           $mapping = (@('DubUrl', 'DubUrl.Core', 'DubUrl.Parser', 'DubUrl.Querying', 'DubUrl.MicroOrm', 'DubUrl.Extensions', 'DubUrl.Adbc') | ForEach-Object { "<package pattern='$_'/>" }) -join ''
+          if (Test-Path "$feed/DubUrl.QueryModel.*.nupkg") { $mapping += '<package pattern="DubUrl.QueryModel"/>' }
           "<configuration><packageSources><clear/><add key='candidate' value='$feed'/><add key='nuget.org' value='https://api.nuget.org/v3/index.json'/></packageSources><packageSourceMapping><packageSource key='candidate'>$mapping</packageSource><packageSource key='nuget.org'><package pattern='*'/></packageSource></packageSourceMapping></configuration>" | Set-Content NuGet.Config
           $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'qa-extension-packages'
           dotnet pack "$env:LIBRARY/$env:LIBRARY.csproj" -c Release "-p:Version=$env:VERSION" "-p:DubUrlVersion=$env:VERSION" -o artifacts/extension-feed --nologo

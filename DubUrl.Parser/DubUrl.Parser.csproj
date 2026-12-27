@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <QueryModelVersion Condition="'$(QueryModelVersion)' == ''">0.1.0</QueryModelVersion>
+    <QueryModelVersion Condition="'$(QueryModelVersion)' == ''">0.2.0</QueryModelVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="DubUrl.QueryModel" Version="$(QueryModelVersion)" />
