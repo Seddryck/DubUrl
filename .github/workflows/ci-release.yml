@@ -111,6 +111,13 @@ jobs:
         ref: ${{ matrix.ref }}
         path: .qa-library
         persist-credentials: false
+    - uses: actions/checkout@v7
+      if: matrix.library == 'DubUrl.BulkCopy'
+      with:
+        repository: Seddryck/DubUrl.Providers
+        ref: 6d6d7afe3526e54d4ed47dc54323fd790e224bfc
+        path: .qa-providers
+        persist-credentials: false
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: |
@@ -129,7 +136,7 @@ jobs:
         LIBRARY: ${{ matrix.library }}
       run: |
         $project = ".qa-library/$env:LIBRARY.Testing/$env:LIBRARY.Testing.csproj"
-        dotnet test $project -c Release "-p:DubUrlVersion=$env:QA_CONSUMER_VERSION" "-p:Version=$env:QA_CONSUMER_VERSION" --logger trx --results-directory artifacts/results
+        dotnet test $project -c Release "-p:ProviderSourceRoot=$env:GITHUB_WORKSPACE/.qa-providers" "-p:DubUrlBulkCopyVersion=$env:QA_CONSUMER_VERSION" "-p:DubUrlVersion=$env:QA_CONSUMER_VERSION" "-p:Version=$env:QA_CONSUMER_VERSION" --logger trx --results-directory artifacts/results
     - uses: actions/upload-artifact@v7
       if: always()
       with:
