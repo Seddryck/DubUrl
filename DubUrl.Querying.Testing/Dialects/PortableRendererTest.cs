@@ -72,8 +72,19 @@ public class PortableRendererTest
             new Q.Call(Q.Function.ForProvider("test", "untrusted"), Input), Values));
     }
 
+    [Test]
+    public void DialectCanTypeDecimalBindingsWithoutInliningValues()
+    {
+        var test = new Q.Comparison(Input, Q.ComparisonOperator.GreaterThan, Q.Literal.From(2.5m));
+        var result = Renderer().RenderPredicate(test, new Dictionary<string, object?> { ["input"] = 3.5m });
+        Assert.That(result.Sql, Is.EqualTo("(numeric(@p1) > numeric(@p2))"));
+        Assert.That(result.Bindings.Select(b => b.Value), Is.EqualTo(new[] { 3.5m, 2.5m }));
+        Assert.That(Renderer().RenderValue(new Q.Literal(typeof(decimal), null)).Sql, Is.EqualTo("numeric(@p1)"));
+    }
+
     private sealed class TestExpressions : IQueryExpressionSql
     {
+        public string Placeholder(string placeholder, Type? valueType) => valueType == typeof(decimal) ? $"numeric({placeholder})" : placeholder;
         public string Divide(Func<string> left, Func<string> right) => $"divide({left()},{right()})";
         public string TextFunction(Q.Function function, Func<string> operand) => $"{function.Name}({operand()})";
         public string Match(Q.TextMatchOperator op, Q.TextComparison comparison, Func<string> operand, Func<string> search)

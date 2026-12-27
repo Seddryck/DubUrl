@@ -53,7 +53,10 @@ public sealed class QueryRenderer(IQueryDialect dialect, IParametrizer parametri
         private string Bind(QueryBinding binding)
         {
             _bindings.Add(binding);
-            return parametrizer.GetPlaceholder(_bindings.Count);
+            var placeholder = parametrizer.GetPlaceholder(_bindings.Count);
+            return dialect is IQueryExpressionDialect extended
+                ? extended.Expressions.Placeholder(placeholder, binding.LiteralType ?? binding.Value?.GetType())
+                : placeholder;
         }
 
         private string Scalar(Q.Expression expression) => expression switch

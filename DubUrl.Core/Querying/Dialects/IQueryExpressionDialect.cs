@@ -16,6 +16,9 @@ public interface IQueryExpressionDialect : IQueryDialect
 /// <summary>Only the renderer supplies SQL fragments. All operator choices come from typed model nodes.</summary>
 public interface IQueryExpressionSql
 {
+    /// <summary>Preserve the scalar type when a driver sends a parameter in a different storage class.</summary>
+    string Placeholder(string placeholder, Type? valueType) => placeholder;
+
     /// <summary>Return a fractional quotient, or null for a zero divisor.</summary>
     string Divide(Func<string> left, Func<string> right);
 
