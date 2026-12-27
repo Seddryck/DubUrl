@@ -8,25 +8,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $feed = Join-Path $root 'artifacts/consumer-feed'
-New-Item -ItemType Directory -Force $feed | Out-Null
-$projects = [ordered]@{
-    'DubUrl.Parser' = 'DubUrl.Parser'
-    'DubUrl.Core' = 'DubUrl.Core'
-    'DubUrl.Querying' = 'DubUrl.Querying'
-    'DubUrl.MicroOrm' = 'DubUrl.MicroOrm'
-    'DubUrl' = 'DubUrl.Compatibility'
-    'DubUrl.Extensions' = 'DubUrl.Extensions'
-    'DubUrl.Adbc' = 'DubUrl.Adbc'
-}
-foreach ($entry in $projects.GetEnumerator()) {
-    $project = Join-Path $root "$($entry.Value)/$($entry.Value).csproj"
-    dotnet pack $project -c Release "-p:Version=$CoreVersion" -p:ContinuousIntegrationBuild=true -o $feed --nologo
-    if ($LASTEXITCODE -or !(Test-Path (Join-Path $feed "$($entry.Key).$CoreVersion.nupkg"))) {
-        throw "Packing $($entry.Key) failed."
-    }
-}
+$packageIds = & "$PSScriptRoot/Pack-CoreCandidate.ps1" -CoreVersion $CoreVersion -Feed $feed
 $config = Join-Path $root 'artifacts/consumer-feed/NuGet.Config'
-$patterns = (@($projects.Keys) + 'DubUrl.BulkCopy' | ForEach-Object { "<package pattern='$_'/>" }) -join ''
+$patterns = (@($packageIds) + 'DubUrl.BulkCopy' | ForEach-Object { "<package pattern='$_'/>" }) -join ''
 $escaped = [Security.SecurityElement]::Escape($feed)
 "<configuration><packageSources><clear/><add key='candidate' value='$escaped'/><add key='nuget.org' value='https://api.nuget.org/v3/index.json'/></packageSources><packageSourceMapping><packageSource key='candidate'>$patterns</packageSource><packageSource key='nuget.org'><package pattern='*'/></packageSource></packageSourceMapping></configuration>" | Set-Content $config
 $env:NUGET_PACKAGES = Join-Path $env:RUNNER_TEMP 'consumer-candidate-packages'

@@ -1,9 +1,12 @@
-using System.Text.RegularExpressions;
+using Q = DubUrl.QueryModel;
 
 namespace DubUrl.Querying.Templating;
 
 /// <summary>A column name and its optional table or alias qualifier.</summary>
-public sealed record SqlColumn(string Name, string? Qualifier = null);
+public sealed record SqlColumn(string Name, string? Qualifier = null)
+{
+    public Q.Column ToColumn() => new(Name, Qualifier);
+}
 
 /// <summary>The portable SQL template predicates understood by DubUrl.</summary>
 public enum SqlPredicateKind
@@ -28,9 +31,6 @@ public enum SqlTimeUnit
 /// <summary>A predicate to supply to a SQL template's predicate formatter.</summary>
 public sealed class SqlPredicate
 {
-    private static readonly Regex SimplePath = new(
-        @"\A\$(?:\.[A-Za-z_][A-Za-z_0-9]*|\[(?:0|[1-9][0-9]*)\])*\z", RegexOptions.NonBacktracking);
-
     public SqlPredicateKind Kind { get; }
     public SqlColumn Column { get; }
     public object? Value { get; }
@@ -56,58 +56,46 @@ public sealed class SqlPredicate
     /// <summary>Checks for a simple root, property, or zero-based array path.</summary>
     public static SqlPredicate JsonPathExists(SqlColumn column, string path)
     {
-        ArgumentNullException.ThrowIfNull(path);
-        if (!SimplePath.IsMatch(path))
-            throw new ArgumentException("Expected a JSON path with a root, simple properties, and nonnegative array indexes.", nameof(path));
+        ArgumentNullException.ThrowIfNull(column);
+        _ = new Q.JsonPathExists(column.ToColumn(), path);
         return new(SqlPredicateKind.JsonPathExists, column, path);
     }
 
     /// <summary>Matches the inclusive start and exclusive end of a UTC rolling window.</summary>
-    /// <remarks>Days are 24 hours. Months and years use the UTC calendar, clamping to the last valid day.</remarks>
     public static SqlPredicate WithinLast(SqlColumn column, int n, SqlTimeUnit unit, DateTimeOffset asOf)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(n);
-        if (!Enum.IsDefined(unit))
-            throw new ArgumentOutOfRangeException(nameof(unit));
-
-        var utc = asOf.ToUniversalTime();
-        DateTimeOffset start;
-        try
-        {
-            start = unit switch
-            {
-                SqlTimeUnit.Seconds => utc.AddTicks(-n * TimeSpan.TicksPerSecond),
-                SqlTimeUnit.Minutes => utc.AddTicks(-n * TimeSpan.TicksPerMinute),
-                SqlTimeUnit.Hours => utc.AddTicks(checked(-n * TimeSpan.TicksPerHour)),
-                SqlTimeUnit.Days => utc.AddDays(-n),
-                SqlTimeUnit.Months => utc.AddMonths(-n),
-                SqlTimeUnit.Years => utc.AddYears(-n),
-                _ => throw new ArgumentOutOfRangeException(nameof(unit))
-            };
-        }
-        catch (OverflowException)
-        {
-            throw new ArgumentOutOfRangeException(nameof(n), n, "The start of the window precedes the minimum timestamp.");
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            throw new ArgumentOutOfRangeException(nameof(n), n, "The start of the window precedes the minimum timestamp.");
-        }
-        return new(SqlPredicateKind.WithinLast, column, amount: n, unit: unit, start: start, asOf: utc);
+        ArgumentNullException.ThrowIfNull(column);
+        var window = new Q.WithinLast(column.ToColumn(), n, ToUnit(unit), asOf);
+        return new(SqlPredicateKind.WithinLast, column, amount: n, unit: unit, start: window.Start, asOf: window.AsOf);
     }
 
     /// <summary>Matches a SQL pattern with % and _ wildcards and ! as the escape character.</summary>
     public static SqlPredicate LikeIgnoreCase(SqlColumn column, string? pattern)
     {
-        if (pattern is not null)
-        {
-            for (var index = 0; index < pattern.Length; index++)
-            {
-                if (pattern[index] == '!' &&
-                    (++index == pattern.Length || pattern[index] is not ('!' or '%' or '_')))
-                    throw new ArgumentException("The ! escape must precede !, %, or _.", nameof(pattern));
-            }
-        }
+        ArgumentNullException.ThrowIfNull(column);
+        _ = new Q.LikeIgnoreCase(column.ToColumn(), pattern);
         return new(SqlPredicateKind.LikeIgnoreCase, column, pattern);
     }
+
+    /// <summary>For a bound equality value, bind the named parameter separately to Value, including its template type.</summary>
+    public Q.Predicate ToPredicate(string parameterName = "value") => Kind switch
+    {
+        SqlPredicateKind.NullSafeEquals => new Q.NullSafeEquals(Column.ToColumn(),
+            Value is SqlColumn other ? other.ToColumn() : new Q.Parameter(parameterName)),
+        SqlPredicateKind.JsonPathExists => new Q.JsonPathExists(Column.ToColumn(), (string)Value!),
+        SqlPredicateKind.LikeIgnoreCase => new Q.LikeIgnoreCase(Column.ToColumn(), (string?)Value),
+        SqlPredicateKind.WithinLast => new Q.WithinLast(Column.ToColumn(), Amount, ToUnit(Unit), AsOf),
+        _ => throw new NotSupportedException($"Unsupported template predicate '{Kind}'."),
+    };
+
+    private static Q.TimeUnit ToUnit(SqlTimeUnit unit) => unit switch
+    {
+        SqlTimeUnit.Seconds => Q.TimeUnit.Seconds,
+        SqlTimeUnit.Minutes => Q.TimeUnit.Minutes,
+        SqlTimeUnit.Hours => Q.TimeUnit.Hours,
+        SqlTimeUnit.Days => Q.TimeUnit.Days,
+        SqlTimeUnit.Months => Q.TimeUnit.Months,
+        SqlTimeUnit.Years => Q.TimeUnit.Years,
+        _ => throw new ArgumentOutOfRangeException(nameof(unit)),
+    };
 }
