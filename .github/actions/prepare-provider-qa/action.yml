@@ -17,6 +17,11 @@ runs:
         pattern: qa-extension-*-${{ inputs.core-version }}
         path: artifacts/extension-candidate-feed
         merge-multiple: true
+    - if: github.event_name == 'pull_request' && github.head_ref == 'feat/portable-expressions'
+      uses: actions/download-artifact@v7
+      with:
+        name: query-model-feed
+        path: artifacts/query-model-feed
     - shell: pwsh
       env:
         QA_CORE_VERSION: ${{ inputs.core-version }}

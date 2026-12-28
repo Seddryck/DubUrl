@@ -9,6 +9,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $feed = Join-Path $root 'artifacts/consumer-feed'
 $packageIds = & "$PSScriptRoot/Pack-CoreCandidate.ps1" -CoreVersion $CoreVersion -Feed $feed
+if ($env:QUERY_MODEL_FEED) {
+    Copy-Item "$env:QUERY_MODEL_FEED/DubUrl.QueryModel.*.nupkg" -Destination $feed
+    $packageIds += 'DubUrl.QueryModel'
+}
 $config = Join-Path $root 'artifacts/consumer-feed/NuGet.Config'
 $patterns = (@($packageIds) + 'DubUrl.BulkCopy' | ForEach-Object { "<package pattern='$_'/>" }) -join ''
 $escaped = [Security.SecurityElement]::Escape($feed)

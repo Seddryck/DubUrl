@@ -13,7 +13,14 @@ public class PositionalParametrizer : IParametrizer
 {
     public virtual string GetPlaceholder(int position) => "?";
 
-    public virtual IDbDataParameter CreateTemplateParameter(IDbCommand command, DubUrlParameter parameter) => CreateParameter(command, parameter);
+    public virtual IDbDataParameter CreateTemplateParameter(IDbCommand command, DubUrlParameter parameter)
+    {
+        // QueryModel callers can supply typed parameters directly. Preserve the
+        // distinction between an omitted size and zero just as template rendering does.
+        var binding = parameter is TemplateBinding ? parameter
+            : new TemplateBinding(parameter.Name, parameter) { Direction = parameter.Direction };
+        return CreateParameter(command, binding);
+    }
 
     public virtual void ConfigureTemplateCommand(IDbCommand command) { }
 

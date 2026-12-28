@@ -53,22 +53,63 @@ public sealed class QueryRenderer(IQueryDialect dialect, IParametrizer parametri
         private string Bind(QueryBinding binding)
         {
             _bindings.Add(binding);
-            return parametrizer.GetPlaceholder(_bindings.Count);
+            var placeholder = parametrizer.GetPlaceholder(_bindings.Count);
+            return dialect is IQueryExpressionDialect extended
+                ? extended.Expressions.Placeholder(placeholder, binding.LiteralType ?? binding.Value?.GetType())
+                : placeholder;
         }
 
         private string Scalar(Q.Expression expression) => expression switch
         {
             Q.Column column => string.Join(".", column.Parts.Select(Identifier)),
-            Q.Parameter parameter when values is not null && values.TryGetValue(parameter.Name, out var value)
-                => Bind(new(parameter.Name, value)),
-            Q.Parameter parameter => throw new ArgumentException($"Missing binding for parameter '{parameter.Name}'."),
+            Q.Parameter parameter => Parameter(parameter),
             Q.Literal literal => Bind(new(null, literal.Value, literal.Type)),
-            Q.Call call when call.Function.Provider is null && dialect.SqlFunctionMapper.ToDictionary().TryGetValue(call.Function.Name, out var name)
-                => $"{name}({string.Join(", ", call.Arguments.Select(Scalar))})",
-            Q.Call call => throw Unsupported($"function '{call.Function.Provider}.{call.Function.Name}'"),
+            Q.Arithmetic arithmetic => Arithmetic(arithmetic),
+            Q.Conditional conditional => $"(CASE WHEN {Condition(conditional.Test)} THEN {Scalar(conditional.WhenTrue)} ELSE {Scalar(conditional.Otherwise)} END)",
+            Q.Extract extract => Expressions.Extract(extract.Part, extract.Source, () => Scalar(extract.Operand)),
+            Q.ScalarConversion conversion => Expressions.ConvertScalar(conversion.Source, conversion.Target, () => Scalar(conversion.Operand)),
+            Q.Call call => Function(call),
             Q.Predicate predicate => dialect.ProjectBoolean(() => Condition(predicate)),
             _ => throw Unsupported(expression.GetType().Name),
         };
+
+        private string Parameter(Q.Parameter parameter)
+        {
+            if (values is null || !values.TryGetValue(parameter.Name, out var value))
+                throw new ArgumentException($"Missing binding for parameter '{parameter.Name}'.");
+            return Bind(new(parameter.Name, value));
+        }
+
+        private string Function(Q.Call call)
+        {
+            if (call.Function.Provider is null)
+            {
+                if (dialect is IQueryExpressionDialect)
+                    return Expressions.TextFunction(call.Function, () => Scalar(call.Arguments[0]));
+                if (dialect.SqlFunctionMapper.ToDictionary().TryGetValue(call.Function.Name, out var name))
+                    return $"{name}({string.Join(", ", call.Arguments.Select(Scalar))})";
+            }
+            throw Unsupported($"function '{call.Function.Provider}.{call.Function.Name}'");
+        }
+
+        private IQueryExpressionSql Expressions => dialect is IQueryExpressionDialect extended
+            ? extended.Expressions
+            : throw Unsupported("portable scalar operation");
+
+        private string Arithmetic(Q.Arithmetic arithmetic)
+        {
+            if (arithmetic.Operator == Q.ArithmeticOperator.Divide)
+                return Expressions.Divide(() => Scalar(arithmetic.Left), () => Scalar(arithmetic.Right));
+
+            var op = arithmetic.Operator switch
+            {
+                Q.ArithmeticOperator.Add => "+",
+                Q.ArithmeticOperator.Subtract => "-",
+                Q.ArithmeticOperator.Multiply => "*",
+                _ => throw Unsupported(arithmetic.Operator.ToString()),
+            };
+            return $"({Scalar(arithmetic.Left)} {op} {Scalar(arithmetic.Right)})";
+        }
 
         private string Condition(Q.Predicate predicate) => predicate switch
         {
@@ -76,6 +117,8 @@ public sealed class QueryRenderer(IQueryDialect dialect, IParametrizer parametri
             Q.Logical logical => $"({Condition(logical.Left)} {(logical.Operator == Q.LogicalOperator.And ? "AND" : "OR")} {Condition(logical.Right)})",
             Q.Not not => $"(NOT {Condition(not.Operand)})",
             Q.IsTrue truth => dialect.TestTrue(Condition(truth.Operand)),
+            Q.TextMatch match => Expressions.Match(match.Operator, match.Comparison,
+                () => Scalar(match.Operand), () => Scalar(match.Search)),
             Q.NullTest test => $"({Scalar(test.Operand)} IS {(test.Operator == Q.NullOperator.IsNull ? "" : "NOT ")}NULL)",
             Q.NullSafeEquals equality => $"({dialect.NullSafeEquals(() => Scalar(equality.Left), () => Scalar(equality.Right))})",
             Q.JsonPathExists json => Template(SqlPredicate.JsonPathExists(TemplateColumn(json.Operand), json.Path)),

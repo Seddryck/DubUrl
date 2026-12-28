@@ -12,6 +12,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unit:
+    # The coordinated PR runs these tests in coordinated-unit with the unreleased model.
+    if: github.event_name != 'pull_request' || github.head_ref != 'feat/portable-expressions'
     uses: Seddryck/DubUrl.Adomd/.github/workflows/candidate-unit.yml@7065272b6fffe056afbba4c6e06aa5d3eee41d25
     with:
       adomd-ref: 7065272b6fffe056afbba4c6e06aa5d3eee41d25

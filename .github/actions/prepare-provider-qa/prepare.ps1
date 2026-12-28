@@ -17,7 +17,11 @@ foreach ($id in @('DubUrl.Adomd', 'DubUrl.OleDb', 'DubUrl.BulkCopy')) {
 }
 
 # Exact package ID mappings take precedence over wildcard mappings.
+if (Test-Path "$workspace/artifacts/query-model-feed/DubUrl.QueryModel.*.nupkg") {
+    Copy-Item "$workspace/artifacts/query-model-feed/DubUrl.QueryModel.*.nupkg" -Destination $feed
+}
 $candidateMapping = ($candidatePackages | ForEach-Object { '      <package pattern="{0}" />' -f $_ }) -join [Environment]::NewLine
+if (Test-Path "$feed/DubUrl.QueryModel.*.nupkg") { $candidateMapping += '<package pattern="DubUrl.QueryModel" />' }
 $schemaMapping = '<packageSource key="schema"><package pattern="DubUrl.Schema" /><package pattern="DubUrl.Schema.Documents" /></packageSource>'
 $escapedFeed = [Security.SecurityElement]::Escape($feed)
 $schemaFeed = Join-Path $workspace 'artifacts/schema-feed'

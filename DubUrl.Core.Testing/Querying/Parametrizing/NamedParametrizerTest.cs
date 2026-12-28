@@ -89,6 +89,22 @@ public class NamedParametrizerTest
     }
 
     [Test]
+    public void CreateTemplateParameter_DecimalPreservesPrecisionWithoutSettingSize()
+    {
+        var parameter = new Mock<IDbDataParameter>();
+        var command = new Mock<IDbCommand>();
+        command.Setup(c => c.CreateParameter()).Returns(parameter.Object);
+
+        new NamedParametrizer().CreateTemplateParameter(command.Object, new DubUrlParameterDecimal("p1", 12, 2, 49.75m));
+
+        parameter.VerifySet(p => p.DbType = DbType.Decimal, Times.Once);
+        parameter.VerifySet(p => p.Precision = 12, Times.Once);
+        parameter.VerifySet(p => p.Scale = 2, Times.Once);
+        parameter.VerifySet(p => p.Value = 49.75m, Times.Once);
+        parameter.VerifySet(p => p.Size = It.IsAny<int>(), Times.Never);
+    }
+
+    [Test]
     public void CreateParameter_DubUrlParameterDecimal_Exact()
     {
         var paramMock = new Mock<IDbDataParameter>();

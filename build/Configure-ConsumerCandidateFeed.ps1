@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $feed = Join-Path $root 'artifacts/consumer-feed'
 $patterns = (@('DubUrl', 'DubUrl.Core', 'DubUrl.Parser', 'DubUrl.Querying', 'DubUrl.MicroOrm', 'DubUrl.Extensions', 'DubUrl.Adbc', 'DubUrl.BulkCopy', 'DubUrl.Provider.*', 'DubUrl.Authentication.*') | ForEach-Object { "<package pattern='$_'/>" }) -join ''
+if (Test-Path "$feed/DubUrl.QueryModel.*.nupkg") { $patterns += '<package pattern="DubUrl.QueryModel" />' }
 $escaped = [Security.SecurityElement]::Escape($feed)
 $config = Join-Path $root 'NuGet.Config'
 "<configuration><packageSources><clear/><add key='candidate' value='$escaped'/><add key='nuget.org' value='https://api.nuget.org/v3/index.json'/></packageSources><packageSourceMapping><packageSource key='candidate'>$patterns</packageSource><packageSource key='nuget.org'><package pattern='*'/></packageSource></packageSourceMapping></configuration>" | Set-Content $config
